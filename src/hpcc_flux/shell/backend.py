@@ -88,7 +88,8 @@ class FluxAdapter:
     def prepare(self, spec: hpc_connect.JobSpec) -> hpc_connect.JobSpec:
         duration = int(spec.time_limit + 60)
         sh = shutil.which("sh")
-        script = spec.workspace / f"{spec.name}.sh"
+        script_name = spec.resolved_script_name()
+        script = spec.workspace / script_name
         script.parent.mkdir(exist_ok=True)
         alloc = self.get_alloc_settings(spec.cpus, spec.gpus, spec.nodes)
         with open(script, "w") as fh:
@@ -114,11 +115,11 @@ class FluxAdapter:
             for command in spec.commands:
                 fh.write(f"{command}\n")
         set_executable(script)
-        return spec.with_updates(commands=[str(script)])
+        return spec.with_updates(commands=[str(script)], script_name=script_name)
 
     def submit(self, spec: hpc_connect.JobSpec, exclusive: bool = True) -> hpc_connect.HPCProcess:
         s = self.prepare(spec)
-        return FluxProcess(s.commands[0])
+        return FluxProcess(s.commands[0], job_name=spec.name)
 
     def get_alloc_settings(
         self, cpus: int | None = None, gpus: int | None = None, nodes: int | None = None

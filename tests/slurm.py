@@ -9,6 +9,7 @@ from pathlib import Path
 import hpc_connect
 import hpcc_slurm.backend
 import hpcc_slurm.process
+from hpc_connect.jobspec import sanitize_script_name
 
 
 def test_basic(tmpdir):
@@ -59,10 +60,40 @@ def _write_spec(workspace, **kwargs):
     kwargs.setdefault("workspace", workspace)
     kwargs.setdefault("time_limit", 1.0)
     name = kwargs.pop("name", "j")
-    spec = hpc_connect.JobSpec(name, ["ls"], **kwargs)
+    script_name = kwargs.pop("script_name", f"{name}.sh")
+    spec = hpc_connect.JobSpec(name, ["ls"], script_name=script_name, **kwargs)
     backend = hpcc_slurm.backend.SlurmBackend()
     backend.submission_manager().adapter.submit(spec)
-    return (workspace / f"{name}.sh").read_text()
+    return (workspace / sanitize_script_name(script_name)).read_text()
+
+
+def test_script_name_override(tmpdir):
+    workspace = Path(tmpdir.strpath)
+    workspace.mkdir(parents=True, exist_ok=True)
+    cwd = Path.cwd()
+    try:
+        os.chdir(workspace)
+        text = _write_spec(workspace, name="scheduler-job", script_name="submit.sh")
+        assert (workspace / "submit.sh").exists()
+        assert not (workspace / "scheduler-job.sh").exists()
+        assert "#SBATCH --job-name=scheduler-job" in text
+    finally:
+        os.chdir(cwd)
+
+
+def test_script_name_is_sanitized(tmpdir):
+    workspace = Path(tmpdir.strpath)
+    workspace.mkdir(parents=True, exist_ok=True)
+    cwd = Path.cwd()
+    try:
+        os.chdir(workspace)
+        text = _write_spec(workspace, name="scheduler/job", script_name="../submit job?.sh")
+        sanitized = sanitize_script_name("../submit job?.sh")
+        assert (workspace / sanitized).exists()
+        assert not (workspace / "../submit job?.sh").exists()
+        assert "#SBATCH --job-name=scheduler/job" in text
+    finally:
+        os.chdir(cwd)
 
 
 def test_gpu_node_requests_gres(tmpdir, monkeypatch):

@@ -6,7 +6,6 @@ import fnmatch
 import json
 import logging
 import os
-import shlex
 import shutil
 import subprocess
 import time
@@ -100,7 +99,8 @@ class SubprocessAdapter(SubmissionAdapter):
 
     def prepare(self, spec: JobSpec) -> JobSpec:
         sh = shutil.which("sh")
-        script = spec.workspace / f"{spec.name}.sh"
+        script_name = spec.resolved_script_name()
+        script = spec.workspace / script_name
         script.parent.mkdir(exist_ok=True)
         with open(script, "w") as fh:
             fh.write(f"#!{sh}\n")
@@ -114,11 +114,12 @@ class SubprocessAdapter(SubmissionAdapter):
             for command in spec.commands:
                 fh.write(f"{command}\n")
         set_executable(script)
-        return spec.with_updates(commands=[f"{sh} {script}"])
+        return spec.with_updates(commands=[str(script)], script_name=script_name)
 
     def submit(self, spec: JobSpec, exclusive: bool = True) -> "Subprocess":
         s = self.prepare(spec)
-        return Subprocess(shlex.split(s.commands[0]), output=spec.output, error=spec.error)
+        sh = shutil.which("sh")
+        return Subprocess([sh, s.commands[0]], output=spec.output, error=spec.error)
 
 
 class Subprocess(HPCProcess):

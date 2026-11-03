@@ -60,7 +60,8 @@ class RemoteAdapter(SubmissionAdapter):
 
     def prepare(self, spec: hpc_connect.JobSpec) -> hpc_connect.JobSpec:
         sh = shutil.which("sh")
-        script = spec.workspace / f"{spec.name}.sh"
+        script_name = spec.resolved_script_name()
+        script = spec.workspace / script_name
         script.parent.mkdir(exist_ok=True)
         with open(script, "w") as fh:
             fh.write(f"#!{sh}\n")
@@ -74,7 +75,7 @@ class RemoteAdapter(SubmissionAdapter):
             for command in spec.commands:
                 fh.write(f"{command}\n")
         set_executable(script)
-        return spec.with_updates(commands=[script])
+        return spec.with_updates(commands=[script], script_name=script_name)
 
     def submit(self, spec: hpc_connect.JobSpec, exclusive: bool = True) -> hpc_connect.HPCProcess:
         s = self.prepare(spec)

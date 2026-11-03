@@ -99,7 +99,8 @@ class QsubAdapter(SubmissionAdapter):
 
     def prepare(self, spec: hpc_connect.JobSpec) -> hpc_connect.JobSpec:
         sh = shutil.which("sh")
-        script = spec.workspace / f"{spec.name}.sh"
+        script_name = spec.resolved_script_name()
+        script = spec.workspace / script_name
         script.parent.mkdir(exist_ok=True)
         cpus_per_node = self.backend.uniform_per_node("cpu")
         gpus_per_node = self.gpus_per_node(spec)
@@ -131,7 +132,7 @@ class QsubAdapter(SubmissionAdapter):
             for command in spec.commands:
                 fh.write(f"{command}\n")
         set_executable(script)
-        return spec.with_updates(commands=[str(script)])
+        return spec.with_updates(commands=[str(script)], script_name=script_name)
 
     def submit(self, spec: hpc_connect.JobSpec, exclusive: bool = True) -> hpc_connect.HPCProcess:
         s = self.prepare(spec)

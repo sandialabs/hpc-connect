@@ -108,7 +108,8 @@ class FluxAdapter:
     def prepare(self, spec: hpc_connect.JobSpec, exclusive: bool = True) -> flux.job.Jobspec:
         duration = int(spec.time_limit + 60)
         sh = shutil.which("sh")
-        script = spec.workspace / f"{spec.name}.sh"
+        script_name = spec.resolved_script_name()
+        script = spec.workspace / script_name
         script.parent.mkdir(exist_ok=True, parents=True)
         alloc = self.get_alloc_settings(spec.cpus, spec.gpus, spec.nodes)
         with open(script, "w") as fh:

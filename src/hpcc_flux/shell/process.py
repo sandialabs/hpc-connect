@@ -16,21 +16,21 @@ logger = logging.getLogger("hpc_connect.flux.shell.process")
 
 
 class FluxProcess(hpc_connect.HPCProcess):
-    def __init__(self, script: str, emit_interval: float = 300.0) -> None:
+    def __init__(self, script: str, job_name: str, emit_interval: float = 300.0) -> None:
         self._rc: int | None = None
         self.script = os.path.abspath(script)
         self.script_dir = os.path.dirname(self.script)
-        self.jobid = self.submit(script)
+        self.job_name = job_name
+        self.jobid = self.submit(script, job_name)
         self.last_debug_emit = -1.0
         self.emit_interval = emit_interval
         f = os.path.basename(self.script)
         logger.debug(f"Submitted batch script {f} with jobid={self.jobid}")
 
-    def submit(self, script: str) -> str:
+    def submit(self, script: str, job_name: str) -> str:
         flux = shutil.which("flux")
         if flux is None:
             raise ValueError("flux not found on PATH")
-        job_name = os.path.basename(os.path.splitext(script)[0])
         args = [flux, "batch", "--job-name", job_name, script]
         proc = subprocess.run(args, check=True, encoding="utf-8", capture_output=True)
         self.submitted = time.time()
