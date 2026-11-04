@@ -2,7 +2,6 @@
 #
 # SPDX-License-Identifier: MIT
 
-from pathlib import Path
 
 from hpc_connect import JobSpec
 from hpc_connect.jobspec import sanitize_script_name

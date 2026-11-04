@@ -1,12 +1,11 @@
-import tempfile
 import re
+import tempfile
 from dataclasses import dataclass
 from dataclasses import field
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
 from typing import Mapping
-
 
 _UNSAFE_SCRIPT_NAME_CHARS = re.compile(r"[^A-Za-z0-9._-]+")
 
