@@ -2,6 +2,7 @@
 #
 # SPDX-License-Identifier: MIT
 
+import io
 import logging
 import math
 import os
@@ -91,29 +92,39 @@ class FluxAdapter:
         script_name = spec.resolved_script_name()
         script = spec.workspace / script_name
         script.parent.mkdir(exist_ok=True)
+        s = io.StringIO()
+        s.write(f"#!{sh}\n")
+        s.write("#flux: --nodes=%(nodes)d\n")
+        s.write("#flux: --nslots=%(num_slots)d\n")
+        s.write("#flux: --cores-per-slot=%(cores_per_slot)d\n")
+        #    s.write("#flux: --gpus-per-slot=%(gpus_per_slot)d\n")
+        s.write("#flux: --time-limit=%(time_limit)ds\n")
+        if spec.output:
+            s.write(f"#flux: --output={spec.output}\n")
+        if spec.error:
+            s.write(f"#flux: --error={spec.output}\n")
+        for arg in self.config["default_options"]:
+            s.write(f"#flux: {arg}\n")
+        for arg in spec.submit_args:
+            s.write(f"#flux: {arg}\n")
+        for var, val in spec.env.items():
+            if val is None:
+                s.write(f"unset {var}\n")
+            else:
+                s.write(f'export {var}="{val}"\n')
+        for command in spec.commands:
+            s.write(f"{command}\n")
         alloc = self.get_alloc_settings(spec.cpus, spec.gpus, spec.nodes)
+        kwds = {
+            "nodes": spec.nodes,
+            "job_name": spec.name,
+            "time_limit": duration,
+            "cpus_per_node": self.backend.uniform_per_node("cpu"),
+            "gpus_per_node": self.backend.uniform_per_node("gpu"),
+            **alloc,
+        }
         with open(script, "w") as fh:
-            fh.write(f"#!{sh}\n")
-            fh.write(f"#flux: --nodes={spec.nodes}\n")
-            fh.write(f"#flux: --nslots={alloc['num_slots']}\n")
-            fh.write(f"#flux: --cores-per-slot={alloc['cores_per_slot']}\n")
-            #    fh.write(f"#flux: --gpus-per-slot={alloc['gpus_per_slot']}\n")
-            fh.write(f"#flux: --time-limit={duration}s\n")
-            if spec.output:
-                fh.write(f"#flux: --output={spec.output}\n")
-            if spec.error:
-                fh.write(f"#flux: --error={spec.output}\n")
-            for arg in self.config["default_options"]:
-                fh.write(f"#flux: {arg}\n")
-            for arg in spec.submit_args:
-                fh.write(f"#flux: {arg}\n")
-            for var, val in spec.env.items():
-                if val is None:
-                    fh.write(f"unset {var}\n")
-                else:
-                    fh.write(f'export {var}="{val}"\n')
-            for command in spec.commands:
-                fh.write(f"{command}\n")
+            fh.write(s.getvalue() % kwds)
         set_executable(script)
         return spec.with_updates(commands=[str(script)], script_name=script_name)
 

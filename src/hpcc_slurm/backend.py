@@ -2,6 +2,7 @@
 #
 # SPDX-License-Identifier: MIT
 
+import io
 import logging
 import os
 import shutil
@@ -97,50 +98,11 @@ class SbatchAdapter(SubmissionAdapter):
     def polling_interval(self) -> float:
         return super().polling_interval() or 15.0
 
-    def gpus_per_node(self, spec: hpc_connect.JobSpec) -> int:
-        """Number of GPUs to request on each node of the allocation.
-
-        canary reserves whole nodes, so if the job requests any GPUs at all we
-        request every GPU the node exposes (discovered from ``sinfo`` GRES).
-        Returns 0 when the node has no GPUs or the job requested none, in which
-        case no ``--gres`` directive is emitted (keeps CPU-only Slurm targets
-        unchanged).
-        """
-        per_node = self.backend.count_per_node("gpu", default=0)
-        if per_node <= 0:
-            logger.debug(
-                "gpus_per_node: backend %r reports count_per_node('gpu')=%s (<=0); "
-                "no --gres will be requested for job %r (spec.gpus=%r)",
-                self.backend.name,
-                per_node,
-                spec.name,
-                spec.gpus,
-            )
-            return 0
-        # gpus is None => resource request unknown; assume a whole-node GPU job
-        # (this is how the flux backend behaves).  gpus == 0 => explicitly no
-        # GPUs.  Any positive request => reserve the node's GPUs.
-        if spec.gpus is None or spec.gpus > 0:
-            logger.debug(
-                "gpus_per_node: job %r requests spec.gpus=%r; node exposes %s GPU(s)",
-                spec.name,
-                spec.gpus,
-                per_node,
-            )
-            return per_node
-        logger.debug(
-            "gpus_per_node: job %r explicitly requested spec.gpus=%r; no --gres requested",
-            spec.name,
-            spec.gpus,
-        )
-        return 0
-
     def prepare(self, spec: hpc_connect.JobSpec) -> hpc_connect.JobSpec:
         sh = shutil.which("sh")
         script_name = spec.resolved_script_name()
         script = spec.workspace / script_name
         script.parent.mkdir(exist_ok=True)
-        gpus_per_node = self.gpus_per_node(spec)
         logger.debug(
             "Writing Slurm batch script for job %r: hpc_connect %s from %s "
             "(python %s); nodes=%s cpus=%s gpus=%s",
@@ -152,30 +114,39 @@ class SbatchAdapter(SubmissionAdapter):
             spec.cpus,
             spec.gpus,
         )
+        s = io.StringIO()
+        s.write(f"#!{sh}\n")
+        s.write("#SBATCH --nodes=%(nodes)d\n")
+        s.write("#SBATCH --exclusive\n")
+        s.write("#SBATCH --mem=0\n")
+        s.write("#SBATCH --time=%(time_limit)s\n")
+        s.write("#SBATCH --job-name=%(job_name)s\n")
+        if spec.error:
+            s.write(f"#SBATCH --error={spec.error}\n")
+        if spec.output:
+            s.write(f"#SBATCH --output={spec.output}\n")
+        if spec.dependencies:
+            s.write(f"#SBATCH --dependency=afterany:{':'.join(spec.dependencies)}\n")
+        for arg in self.config["default_options"]:
+            s.write(f"#SBATCH {arg}\n")
+        for arg in spec.submit_args:
+            s.write(f"#SBATCH {arg}\n")
+        for var, val in spec.env.items():
+            if val is None:
+                s.write(f"unset {var}\n")
+            else:
+                s.write(f'export {var}="{val}"\n')
+        for command in spec.commands:
+            s.write(f"{command}\n")
+        kwds = {
+            "nodes": spec.nodes,
+            "job_name": spec.name,
+            "time_limit": hhmmss(spec.time_limit * 1.25, threshold=0),
+            "cpus_per_node": self.backend.uniform_per_node("cpu"),
+            "gpus_per_node": self.backend.uniform_per_node("gpu"),
+        }
         with open(script, "w") as fh:
-            fh.write(f"#!{sh}\n")
-            fh.write(f"#SBATCH --nodes={spec.nodes}\n")
-            fh.write("#SBATCH --exclusive\n")
-            fh.write("#SBATCH --mem=0\n")
-            fh.write(f"#SBATCH --time={hhmmss(spec.time_limit * 1.25, threshold=0)}\n")
-            fh.write(f"#SBATCH --job-name={spec.name}\n")
-            if spec.error:
-                fh.write(f"#SBATCH --error={spec.error}\n")
-            if spec.output:
-                fh.write(f"#SBATCH --output={spec.output}\n")
-            if spec.dependencies:
-                fh.write(f"#SBATCH --dependency=afterany:{':'.join(spec.dependencies)}\n")
-            for arg in self.config["default_options"]:
-                fh.write(f"#SBATCH {arg}\n")
-            for arg in spec.submit_args:
-                fh.write(f"#SBATCH {arg}\n")
-            for var, val in spec.env.items():
-                if val is None:
-                    fh.write(f"unset {var}\n")
-                else:
-                    fh.write(f'export {var}="{val}"\n')
-            for command in spec.commands:
-                fh.write(f"{command}\n")
+            fh.write(s.getvalue() % kwds)
         set_executable(script)
         return spec.with_updates(commands=[str(script)], script_name=script_name)
 
