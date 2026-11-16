@@ -155,7 +155,8 @@ class SbatchAdapter(SubmissionAdapter):
         with open(script, "w") as fh:
             fh.write(f"#!{sh}\n")
             fh.write(f"#SBATCH --nodes={spec.nodes}\n")
-            fh.write("#SBATCH --exclusive\n--mem=0\n")
+            fh.write("#SBATCH --exclusive\n")
+            fh.write("#SBATCH --mem=0\n")
             fh.write(f"#SBATCH --time={hhmmss(spec.time_limit * 1.25, threshold=0)}\n")
             fh.write(f"#SBATCH --job-name={spec.name}\n")
             if spec.error:
