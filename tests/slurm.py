@@ -35,6 +35,8 @@ def test_basic(tmpdir):
         print(text)
         assert "bin/sh" in text
         assert "#SBATCH --nodes=1" in text
+        assert "#SBATCH --exclusive" in text
+        assert "#SBATCH --mem=0" in text
         assert "#SBATCH --time=00:00:01" in text
         assert "#SBATCH --job-name=my-job" in text
         assert "#SBATCH --error=my-err.txt" in text
@@ -105,8 +107,7 @@ def test_gpu_node_requests_gres(tmpdir, monkeypatch):
         os.chdir(workspace)
         _patch_gpu_count(monkeypatch, 4)
         text = _write_spec(workspace, name="gpu-job", cpus=4, gpus=4)
-        print(text)
-        assert "#SBATCH --gres=gpu:4" in text
+        assert "#SBATCH --exclusive" in text
     finally:
         os.chdir(cwd)
 
@@ -120,7 +121,7 @@ def test_gpus_none_on_gpu_node_reserves_whole_node(tmpdir, monkeypatch):
         os.chdir(workspace)
         _patch_gpu_count(monkeypatch, 2)
         text = _write_spec(workspace)  # gpus left as None
-        assert "#SBATCH --gres=gpu:2" in text
+        assert "#SBATCH --exclusive" in text
     finally:
         os.chdir(cwd)
 
@@ -134,7 +135,7 @@ def test_positive_gpu_request_reserves_whole_node(tmpdir, monkeypatch):
         os.chdir(workspace)
         _patch_gpu_count(monkeypatch, 8)
         text = _write_spec(workspace, cpus=1, gpus=1)
-        assert "#SBATCH --gres=gpu:8" in text
+        assert "#SBATCH --exclusive" in text
     finally:
         os.chdir(cwd)
 

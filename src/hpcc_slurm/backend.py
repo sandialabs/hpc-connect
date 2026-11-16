@@ -122,11 +122,9 @@ class SbatchAdapter(SubmissionAdapter):
         # GPUs.  Any positive request => reserve the node's GPUs.
         if spec.gpus is None or spec.gpus > 0:
             logger.debug(
-                "gpus_per_node: job %r requests spec.gpus=%r; node exposes %s GPU(s); "
-                "will request --gres=gpu:%s",
+                "gpus_per_node: job %r requests spec.gpus=%r; node exposes %s GPU(s)",
                 spec.name,
                 spec.gpus,
-                per_node,
                 per_node,
             )
             return per_node
@@ -145,7 +143,7 @@ class SbatchAdapter(SubmissionAdapter):
         gpus_per_node = self.gpus_per_node(spec)
         logger.debug(
             "Writing Slurm batch script for job %r: hpc_connect %s from %s "
-            "(python %s); nodes=%s cpus=%s gpus=%s -> --gres=gpu:%s",
+            "(python %s); nodes=%s cpus=%s gpus=%s",
             spec.name,
             _hpc_connect_version(),
             os.path.dirname(hpc_connect.__file__),
@@ -153,7 +151,6 @@ class SbatchAdapter(SubmissionAdapter):
             spec.nodes,
             spec.cpus,
             spec.gpus,
-            gpus_per_node if gpus_per_node > 0 else "(none)",
         )
         with open(script, "w") as fh:
             fh.write(f"#!{sh}\n")
