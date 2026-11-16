@@ -119,6 +119,7 @@ class SubprocessAdapter(SubmissionAdapter):
     def submit(self, spec: JobSpec, exclusive: bool = True) -> "Subprocess":
         s = self.prepare(spec)
         sh = shutil.which("sh")
+        assert sh is not None
         return Subprocess([sh, s.commands[0]], output=spec.output, error=spec.error)
 
 
