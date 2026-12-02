@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: MIT
 
 import logging
+import math
 import shutil
 from typing import Any
 
@@ -80,30 +81,46 @@ class QsubAdapter(SubmissionAdapter):
     def polling_interval(self) -> float:
         return super().polling_interval() or 5.0
 
-    def gpus_per_node(self, spec: hpc_connect.JobSpec) -> int:
+    def cpus_per_node(self, spec: hpc_connect.JobSpec, exclusive: bool) -> int:
+        """Number of CPUs to request on each node of the allocation.
+
+        An exclusive job requests every CPU the node exposes; otherwise the job's
+        ``cpus`` are spread over its nodes (``None`` means all of them).
+        """
+        per_node = self.backend.uniform_per_node("cpu")
+        if exclusive or spec.cpus is None:
+            return per_node
+        return max(1, math.ceil(spec.cpus / (spec.nodes or 1)))
+
+    def gpus_per_node(self, spec: hpc_connect.JobSpec, exclusive: bool) -> int:
         """Number of GPUs to request on each node of the allocation.
 
-        canary reserves whole nodes, so if the job requests any GPUs at all we
-        request every GPU the node exposes.  Returns 0 when the node has no GPUs
-        or the job requested none, in which case no ``:gpus=`` resource is added
-        to the ``-l nodes`` line (keeps CPU-only PBS targets unchanged).
+        An exclusive job that requests any GPUs at all gets every GPU the node
+        exposes; otherwise the job's ``gpus`` are spread over its nodes.  Returns 0
+        when the node has no GPUs or the job requested none, in which case no
+        ``:gpus=`` resource is added to the ``-l nodes`` line (keeps CPU-only PBS
+        targets unchanged).
         """
         per_node = self.backend.count_per_node("gpu", default=0)
         if per_node <= 0:
             return 0
-        # gpus is None => request unknown; assume a whole-node GPU job.
-        # gpus == 0 => explicitly no GPUs.  Any positive request => reserve them.
-        if spec.gpus is None or spec.gpus > 0:
+        # gpus is None => request unknown; assume all of the node's GPUs.
+        # gpus == 0 => explicitly no GPUs.
+        if spec.gpus is None:
             return per_node
-        return 0
+        if spec.gpus <= 0:
+            return 0
+        if exclusive:
+            return per_node
+        return math.ceil(spec.gpus / (spec.nodes or 1))
 
-    def prepare(self, spec: hpc_connect.JobSpec) -> hpc_connect.JobSpec:
+    def prepare(self, spec: hpc_connect.JobSpec, exclusive: bool = False) -> hpc_connect.JobSpec:
         sh = shutil.which("sh")
         script_name = spec.resolved_script_name()
         script = spec.workspace / script_name
         script.parent.mkdir(exist_ok=True)
-        cpus_per_node = self.backend.uniform_per_node("cpu")
-        gpus_per_node = self.gpus_per_node(spec)
+        cpus_per_node = self.cpus_per_node(spec, exclusive=exclusive)
+        gpus_per_node = self.gpus_per_node(spec, exclusive=exclusive)
         resource_line = f"nodes={spec.nodes}:ppn={cpus_per_node}"
         if gpus_per_node > 0:
             resource_line += f":gpus={gpus_per_node}"
@@ -134,6 +151,6 @@ class QsubAdapter(SubmissionAdapter):
         set_executable(script)
         return spec.with_updates(commands=[str(script)], script_name=script_name)
 
-    def submit(self, spec: hpc_connect.JobSpec, exclusive: bool = True) -> hpc_connect.HPCProcess:
-        s = self.prepare(spec)
+    def submit(self, spec: hpc_connect.JobSpec, exclusive: bool = False) -> hpc_connect.HPCProcess:
+        s = self.prepare(spec, exclusive=exclusive)
         return PBSProcess(s.commands[0])

@@ -98,7 +98,7 @@ class SbatchAdapter(SubmissionAdapter):
     def polling_interval(self) -> float:
         return super().polling_interval() or 15.0
 
-    def prepare(self, spec: hpc_connect.JobSpec) -> hpc_connect.JobSpec:
+    def prepare(self, spec: hpc_connect.JobSpec, exclusive: bool = False) -> hpc_connect.JobSpec:
         sh = shutil.which("sh")
         script_name = spec.resolved_script_name()
         script = spec.workspace / script_name
@@ -117,8 +117,8 @@ class SbatchAdapter(SubmissionAdapter):
         s = io.StringIO()
         s.write(f"#!{sh}\n")
         s.write("#SBATCH --nodes=%(nodes)d\n")
-        s.write("#SBATCH --exclusive\n")
-        s.write("#SBATCH --mem=0\n")
+        for option in self.resource_options(spec, exclusive=exclusive):
+            s.write(f"#SBATCH {option}\n")
         s.write("#SBATCH --time=%(time_limit)s\n")
         s.write("#SBATCH --job-name=%(job_name)s\n")
         if spec.error:
@@ -150,6 +150,27 @@ class SbatchAdapter(SubmissionAdapter):
         set_executable(script)
         return spec.with_updates(commands=[str(script)], script_name=script_name)
 
-    def submit(self, spec: hpc_connect.JobSpec, exclusive: bool = True) -> hpc_connect.HPCProcess:
-        s = self.prepare(spec)
+    def resource_options(self, spec: hpc_connect.JobSpec, exclusive: bool) -> list[str]:
+        """The ``sbatch`` options that size the allocation.
+
+        An exclusive job gets whole nodes, with all their CPUs, GPUs and memory.
+        Otherwise the job asks for ``spec.cpus`` tasks and ``spec.gpus`` GPUs; a
+        count left as ``None`` means all of that resource on ``spec.nodes`` nodes.
+        """
+        if exclusive:
+            return ["--exclusive", "--mem=0"]
+        nodes = spec.nodes or 1
+        cpus = spec.cpus if spec.cpus is not None else nodes * self.backend.count_per_node("cpu")
+        gpus = (
+            spec.gpus
+            if spec.gpus is not None
+            else nodes * self.backend.count_per_node("gpu", default=0)
+        )
+        options = [f"--ntasks={cpus}"]
+        if gpus > 0:
+            options.append(f"--gpus={gpus}")
+        return options
+
+    def submit(self, spec: hpc_connect.JobSpec, exclusive: bool = False) -> hpc_connect.HPCProcess:
+        s = self.prepare(spec, exclusive=exclusive)
         return SlurmProcess(s.commands[0])

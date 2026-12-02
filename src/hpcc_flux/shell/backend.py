@@ -86,23 +86,28 @@ class FluxAdapter:
             return self.config["polling_interval"]
         return 15.0
 
-    def prepare(self, spec: hpc_connect.JobSpec) -> hpc_connect.JobSpec:
+    def prepare(self, spec: hpc_connect.JobSpec, exclusive: bool = False) -> hpc_connect.JobSpec:
         duration = int(spec.time_limit + 60)
         sh = shutil.which("sh")
         script_name = spec.resolved_script_name()
         script = spec.workspace / script_name
         script.parent.mkdir(exist_ok=True)
+        alloc = self.get_alloc_settings(spec.cpus, spec.gpus, spec.nodes)
         s = io.StringIO()
         s.write(f"#!{sh}\n")
         s.write("#flux: --nodes=%(nodes)d\n")
         s.write("#flux: --nslots=%(num_slots)d\n")
         s.write("#flux: --cores-per-slot=%(cores_per_slot)d\n")
-        #    s.write("#flux: --gpus-per-slot=%(gpus_per_slot)d\n")
+        if exclusive:
+            # Whole nodes, with all their GPUs.
+            s.write("#flux: --exclusive\n")
+        elif alloc["gpus_per_slot"] > 0:
+            s.write("#flux: --gpus-per-slot=%(gpus_per_slot)d\n")
         s.write("#flux: --time-limit=%(time_limit)ds\n")
         if spec.output:
             s.write(f"#flux: --output={spec.output}\n")
         if spec.error:
-            s.write(f"#flux: --error={spec.output}\n")
+            s.write(f"#flux: --error={spec.error}\n")
         for arg in self.config["default_options"]:
             s.write(f"#flux: {arg}\n")
         for arg in spec.submit_args:
@@ -114,7 +119,6 @@ class FluxAdapter:
                 s.write(f'export {var}="{val}"\n')
         for command in spec.commands:
             s.write(f"{command}\n")
-        alloc = self.get_alloc_settings(spec.cpus, spec.gpus, spec.nodes)
         kwds = {
             "nodes": spec.nodes,
             "job_name": spec.name,
@@ -128,8 +132,8 @@ class FluxAdapter:
         set_executable(script)
         return spec.with_updates(commands=[str(script)], script_name=script_name)
 
-    def submit(self, spec: hpc_connect.JobSpec, exclusive: bool = True) -> hpc_connect.HPCProcess:
-        s = self.prepare(spec)
+    def submit(self, spec: hpc_connect.JobSpec, exclusive: bool = False) -> hpc_connect.HPCProcess:
+        s = self.prepare(spec, exclusive=exclusive)
         return FluxProcess(s.commands[0], job_name=spec.name)
 
     def get_alloc_settings(

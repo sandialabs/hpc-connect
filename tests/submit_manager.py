@@ -64,7 +64,7 @@ def test_submission_manager_popen_returns_process_directly():
     returned = manager.popen(spec)
 
     assert returned is proc
-    assert adapter.calls == [(spec, True)]
+    assert adapter.calls == [(spec, False)]
 
 
 def test_submission_adapter_default_polling_interval_is_one_second():

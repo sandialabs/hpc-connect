@@ -53,6 +53,3 @@ pytest tests
 
 p=$(python3 -m site --user-site)
 ty check --extra-search-path=$p || true
-
-# Include the version bump in the commit automatically.
-git add pyproject.toml

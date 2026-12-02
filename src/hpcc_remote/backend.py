@@ -77,7 +77,7 @@ class RemoteAdapter(SubmissionAdapter):
         set_executable(script)
         return spec.with_updates(commands=[script], script_name=script_name)
 
-    def submit(self, spec: hpc_connect.JobSpec, exclusive: bool = True) -> hpc_connect.HPCProcess:
+    def submit(self, spec: hpc_connect.JobSpec, exclusive: bool = False) -> hpc_connect.HPCProcess:
         s = self.prepare(spec)
         host = spec.extensions.get("remote_subprocess", {}).get("host")
         if host is None:

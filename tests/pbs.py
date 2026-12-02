@@ -29,7 +29,7 @@ def test_basic(tmpdir):
             time_limit=1.0,
             env={"MY_VAR": "SPAM"},
         )
-        backend.submission_manager().adapter.submit(job)
+        backend.submission_manager().adapter.submit(job, exclusive=True)
         text = (workspace / "my-job.sh").read_text()
         assert "bin/sh" in text
         assert "#PBS -V" in text
@@ -44,7 +44,7 @@ def test_basic(tmpdir):
         os.chdir(cwd)
 
 
-def _write_spec(workspace, **kwargs):
+def _write_spec(workspace, exclusive=False, **kwargs):
     kwargs.setdefault("nodes", 1)
     kwargs.setdefault("workspace", workspace)
     kwargs.setdefault("time_limit", 1.0)
@@ -52,7 +52,7 @@ def _write_spec(workspace, **kwargs):
     script_name = kwargs.pop("script_name", f"{name}.sh")
     backend = hpcc_pbs.backend.PBSBackend()
     backend.submission_manager().adapter.submit(
-        JobSpec(name, ["ls"], script_name=script_name, **kwargs)
+        JobSpec(name, ["ls"], script_name=script_name, **kwargs), exclusive=exclusive
     )
     return (workspace / sanitize_script_name(script_name)).read_text()
 
@@ -133,9 +133,35 @@ def test_cpu_only_node_omits_gpus(tmpdir):
         os.chdir(workspace)
         backend = hpcc_pbs.backend.PBSBackend()
         cpus_per_node = backend.count_per_node("cpu")
-        text = _write_spec(workspace, cpus=1)
+        text = _write_spec(workspace, exclusive=True, cpus=1)
         assert f"#PBS -l nodes=1:ppn={cpus_per_node}\n" in text
         assert ":gpus=" not in text
+    finally:
+        os.chdir(cwd)
+
+
+def test_exclusive_requests_all_of_the_nodes_gpus(tmpdir, monkeypatch):
+    workspace = Path(tmpdir.strpath)
+    workspace.mkdir(parents=True, exist_ok=True)
+    cwd = Path.cwd()
+    try:
+        os.chdir(workspace)
+        _patch_gpu_count(monkeypatch, 4, cpus_per_node=8)
+        text = _write_spec(workspace, exclusive=True, cpus=2, gpus=1)
+        assert "#PBS -l nodes=1:ppn=8:gpus=4\n" in text
+    finally:
+        os.chdir(cwd)
+
+
+def test_non_exclusive_spreads_the_jobs_cpus_and_gpus_over_its_nodes(tmpdir, monkeypatch):
+    workspace = Path(tmpdir.strpath)
+    workspace.mkdir(parents=True, exist_ok=True)
+    cwd = Path.cwd()
+    try:
+        os.chdir(workspace)
+        _patch_gpu_count(monkeypatch, 4, cpus_per_node=8)
+        text = _write_spec(workspace, nodes=2, cpus=6, gpus=2)
+        assert "#PBS -l nodes=2:ppn=3:gpus=1\n" in text
     finally:
         os.chdir(cwd)
 

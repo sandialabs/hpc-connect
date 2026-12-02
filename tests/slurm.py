@@ -30,7 +30,7 @@ def test_basic(tmpdir):
             time_limit=1.0,
             env={"MY_VAR": "SPAM"},
         )
-        backend.submission_manager().adapter.submit(spec)
+        backend.submission_manager().adapter.submit(spec, exclusive=True)
         text = (workspace / "my-job.sh").read_text()
         print(text)
         assert "bin/sh" in text
@@ -57,7 +57,7 @@ def _patch_gpu_count(monkeypatch, gpus_per_node, cpus_per_node=48):
     )
 
 
-def _write_spec(workspace, **kwargs):
+def _write_spec(workspace, exclusive=False, **kwargs):
     kwargs.setdefault("nodes", 1)
     kwargs.setdefault("workspace", workspace)
     kwargs.setdefault("time_limit", 1.0)
@@ -65,7 +65,7 @@ def _write_spec(workspace, **kwargs):
     script_name = kwargs.pop("script_name", f"{name}.sh")
     spec = hpc_connect.JobSpec(name, ["ls"], script_name=script_name, **kwargs)
     backend = hpcc_slurm.backend.SlurmBackend()
-    backend.submission_manager().adapter.submit(spec)
+    backend.submission_manager().adapter.submit(spec, exclusive=exclusive)
     return (workspace / sanitize_script_name(script_name)).read_text()
 
 
@@ -106,7 +106,7 @@ def test_gpu_node_requests_gres(tmpdir, monkeypatch):
     try:
         os.chdir(workspace)
         _patch_gpu_count(monkeypatch, 4)
-        text = _write_spec(workspace, name="gpu-job", cpus=4, gpus=4)
+        text = _write_spec(workspace, exclusive=True, name="gpu-job", cpus=4, gpus=4)
         assert "#SBATCH --exclusive" in text
     finally:
         os.chdir(cwd)
@@ -120,7 +120,7 @@ def test_gpus_none_on_gpu_node_reserves_whole_node(tmpdir, monkeypatch):
     try:
         os.chdir(workspace)
         _patch_gpu_count(monkeypatch, 2)
-        text = _write_spec(workspace)  # gpus left as None
+        text = _write_spec(workspace, exclusive=True)  # gpus left as None
         assert "#SBATCH --exclusive" in text
     finally:
         os.chdir(cwd)
@@ -134,8 +134,38 @@ def test_positive_gpu_request_reserves_whole_node(tmpdir, monkeypatch):
     try:
         os.chdir(workspace)
         _patch_gpu_count(monkeypatch, 8)
-        text = _write_spec(workspace, cpus=1, gpus=1)
+        text = _write_spec(workspace, exclusive=True, cpus=1, gpus=1)
         assert "#SBATCH --exclusive" in text
+    finally:
+        os.chdir(cwd)
+
+
+def test_non_exclusive_requests_the_jobs_cpus_and_gpus(tmpdir, monkeypatch):
+    workspace = Path(tmpdir.strpath)
+    workspace.mkdir(parents=True, exist_ok=True)
+    cwd = Path.cwd()
+    try:
+        os.chdir(workspace)
+        _patch_gpu_count(monkeypatch, 8)
+        text = _write_spec(workspace, cpus=4, gpus=2)
+        assert "#SBATCH --ntasks=4" in text
+        assert "#SBATCH --gpus=2" in text
+        assert "--exclusive" not in text
+        assert "--mem=0" not in text
+    finally:
+        os.chdir(cwd)
+
+
+def test_non_exclusive_unset_counts_request_all_of_the_nodes(tmpdir, monkeypatch):
+    workspace = Path(tmpdir.strpath)
+    workspace.mkdir(parents=True, exist_ok=True)
+    cwd = Path.cwd()
+    try:
+        os.chdir(workspace)
+        _patch_gpu_count(monkeypatch, 4, cpus_per_node=48)
+        text = _write_spec(workspace, nodes=2)  # cpus and gpus left as None
+        assert "#SBATCH --ntasks=96" in text
+        assert "#SBATCH --gpus=8" in text
     finally:
         os.chdir(cwd)
 
@@ -163,6 +193,7 @@ def test_explicit_zero_gpus_emits_no_gres(tmpdir, monkeypatch):
         _patch_gpu_count(monkeypatch, 4)
         text = _write_spec(workspace, cpus=4, gpus=0)
         assert "--gres" not in text
+        assert "--gpus" not in text
     finally:
         os.chdir(cwd)
 

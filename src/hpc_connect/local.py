@@ -116,7 +116,7 @@ class SubprocessAdapter(SubmissionAdapter):
         set_executable(script)
         return spec.with_updates(commands=[str(script)], script_name=script_name)
 
-    def submit(self, spec: JobSpec, exclusive: bool = True) -> "Subprocess":
+    def submit(self, spec: JobSpec, exclusive: bool = False) -> "Subprocess":
         s = self.prepare(spec)
         sh = shutil.which("sh")
         assert sh is not None

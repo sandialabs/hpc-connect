@@ -31,11 +31,11 @@ class FluxSubmissionManager:
     def __init__(self, *, adapter: "FluxAdapter") -> None:
         self.adapter = adapter
 
-    def submit(self, spec: hpc_connect.JobSpec, exclusive: bool = True) -> FluxFuture:
+    def submit(self, spec: hpc_connect.JobSpec, exclusive: bool = False) -> FluxFuture:
         proc = self.adapter.submit(spec, exclusive=exclusive)
         return FluxFuture(proc, polling_interval=self.adapter.polling_interval())
 
-    def popen(self, spec: hpc_connect.JobSpec, exclusive: bool = True) -> FluxProcess:
+    def popen(self, spec: hpc_connect.JobSpec, exclusive: bool = False) -> FluxProcess:
         return self.adapter.submit(spec, exclusive=exclusive)
 
 
@@ -100,12 +100,12 @@ class FluxAdapter:
             return self.config["polling_interval"]
         return 1.0
 
-    def submit(self, spec: hpc_connect.JobSpec, exclusive: bool = True) -> FluxProcess:
+    def submit(self, spec: hpc_connect.JobSpec, exclusive: bool = False) -> FluxProcess:
         jobspec = self.prepare(spec, exclusive=exclusive)
         fut = self.backend.executor.submit(jobspec)  # type: ignore
         return FluxProcess(spec.name, future=fut, handle=self.backend.handle)
 
-    def prepare(self, spec: hpc_connect.JobSpec, exclusive: bool = True) -> flux.job.Jobspec:
+    def prepare(self, spec: hpc_connect.JobSpec, exclusive: bool = False) -> flux.job.Jobspec:
         duration = int(spec.time_limit + 60)
         sh = shutil.which("sh")
         script_name = spec.resolved_script_name()
