@@ -1,5 +1,28 @@
 # Changelog
 
+## 26.12.10
+
+### Breaking: configuration is validated with JSON Schema, not the `schema` library
+
+`hpc_connect` validates its configuration with `jsonschema` (draft 2020-12); `schema` is no
+longer a dependency, and `jsonschema>=4.0` is.  `hpc_connect.schemas.Schema` is now a JSON
+Schema dict paired with a `normalize` function that fills in defaults and converts values:
+
+```python
+Schema({"type": "object", "properties": {...}}, normalize)
+```
+
+`hpc_connect.schemas.Optional` is gone.  `launch_schema`, `backend_schema`, `config_schema`
+and `resource_schema` keep their names and `validate()`, which returns a normalized copy and
+leaves its argument alone.  They accept and reject the configurations they did before, but:
+
+- An invalid value raises `hpc_connect.schemas.SchemaError`, a `ValueError` whose message
+  starts with the path of the bad value (`backends:0:submit:polling_interval: 'x' is not of
+  type 'number'`), in place of `schema.SchemaError`.
+- `submit:polling_interval` takes an integer (`5`), which is converted to `5.0`; before, only
+  a float was accepted.
+- A flag string with unbalanced quotes (`default_options: "'-x"`) is a `SchemaError`.
+
 ## 26.12.2
 
 ### Breaking: submissions are no longer exclusive by default

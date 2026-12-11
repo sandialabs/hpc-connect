@@ -13,14 +13,14 @@ name = "hpc-connect"
 # Spack) still produce the correct version.  Runtime code (hpc_connect.version)
 # reads this via importlib.metadata for installed packages and augments it with
 # a git label only for editable/source checkouts.
-version = "26.12.2"
+version = "26.12.10"
 readme = "README.md"
 description = "hpc_connect: lightweight HPC submission and launching interfaces"
 requires-python = ">=3.10"
 
 # PLY is not used directly by hpc_connect, but some versions/configurations of the Flux HPC backend
 # depend on it.  Include it defensively to ensure Flux support works when that backend is used.
-dependencies = ["pluggy", "psutil", "PyYAML", "schema"]
+dependencies = ["jsonschema>=4.0", "pluggy", "psutil", "PyYAML"]
 
 [project.scripts]
 hpc-launch = "hpc_connect.__main__:launch"
@@ -96,7 +96,7 @@ module = "psutil"
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
-module = "schema"
+module = "jsonschema.*"
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
