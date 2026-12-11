@@ -23,6 +23,13 @@ leaves its argument alone.  They accept and reject the configurations they did b
   a float was accepted.
 - A flag string with unbalanced quotes (`default_options: "'-x"`) is a `SchemaError`.
 
+### Fixed
+
+- The `mpiexec` launcher runs the first `mpirun` or `mpiexec` on `PATH`.  Before, any `mpirun`
+  on `PATH` was taken over an `mpiexec` before it, so a host MPI (MacPorts'
+  `/opt/local/bin/mpirun`) beat the one put first on `PATH`.  Within one directory, `mpirun`
+  is still preferred.
+
 ## 26.12.2
 
 ### Breaking: submissions are no longer exclusive by default

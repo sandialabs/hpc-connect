@@ -16,12 +16,12 @@ class MPIExecAdapter(LaunchAdapter):
     name: str = "mpiexec"
 
     def executable(self) -> str:
-        exec = shutil.which("mpirun")
-        if exec is not None:
-            return os.fsdecode(exec)
-        exec = shutil.which("mpiexec")
-        if exec is not None:
-            return os.fsdecode(exec)
+        # The first PATH directory with either launcher wins, so the MPI put first on PATH
+        # is the one used; within a directory, mpirun is preferred
+        for dir in os.get_exec_path():
+            for name in ("mpirun", "mpiexec"):
+                if (exec := shutil.which(name, path=dir)) is not None:
+                    return os.fsdecode(exec)
         raise ValueError("mpirun: executable not found on PATH")
 
     def join_specs(self, specs: list["LaunchSpec"]) -> list[str]:
