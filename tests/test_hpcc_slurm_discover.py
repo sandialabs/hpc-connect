@@ -1,3 +1,4 @@
+import subprocess
 from types import SimpleNamespace
 
 import pytest
@@ -79,6 +80,39 @@ def _mock_sinfo(monkeypatch, stdout: str) -> None:
     monkeypatch.setattr(
         "hpcc_slurm.discover.subprocess.run", lambda *a, **k: SimpleNamespace(stdout=stdout)
     )
+
+
+def _mock_failing_sinfo(monkeypatch, failures, stdout=""):
+    """sinfo fails ``failures`` times with a stderr message, then prints ``stdout``."""
+    calls = []
+
+    def mock_run(args, **kwargs):
+        calls.append(args)
+        if len(calls) <= failures:
+            raise subprocess.CalledProcessError(1, args, stderr="slurm_load_partitions: timeout\n")
+        return SimpleNamespace(stdout=stdout)
+
+    monkeypatch.setattr("hpcc_slurm.discover.shutil.which", lambda cmd: "/usr/bin/sinfo")
+    monkeypatch.setattr("hpcc_slurm.discover.subprocess.run", mock_run)
+    monkeypatch.setattr("hpcc_slurm.discover.time.sleep", lambda seconds: None)
+    return calls
+
+
+def test_read_sinfo_retries_a_failure(monkeypatch):
+    stdout = "SOCKETS CORES THREADS CPUS NODES GRES\n2 64 1 128 16 (null)\n"
+    calls = _mock_failing_sinfo(monkeypatch, failures=1, stdout=stdout)
+
+    result = read_sinfo()
+    assert len(calls) == 2
+    assert result is not None and result[0]["count"] == 16
+
+
+def test_read_sinfo_reports_stderr_when_every_attempt_fails(monkeypatch):
+    calls = _mock_failing_sinfo(monkeypatch, failures=99)
+
+    with pytest.raises(ValueError, match="exit 1.*slurm_load_partitions: timeout"):
+        read_sinfo()
+    assert len(calls) == 3
 
 
 def test_read_sinfo_default_uses_cpus_per_node(monkeypatch):
