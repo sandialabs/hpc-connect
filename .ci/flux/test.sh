@@ -15,43 +15,34 @@ python3 -m pip install ./canary-src
 python3 -m pip install --no-deps "hpc-connect@git+https://git@github.com/sandialabs/hpc-connect@$BRANCH_NAME"
 canary fetch examples
 
-echo " "
-echo " "
-echo " "
-echo " "
-echo "----------------------------------------------------"
-echo "Starting Flux tests..."
-echo " "
-echo " "
-echo " "
+# Some of these need the Flux bindings, so the unit-tests job skips them
+python3 -m pip install pytest
+python3 -m pytest -p no:cacheprovider hpc-connect-tests/flux_*.py || exit 1
 
-echo "------------------------Test 1----------------------"
-echo " "
-# Test 1
-exit_code=0
-canary -d run --show-excluded-tests -w -b scheduler=flux ./examples || exit_code=$?
-python3 canary-src/.ci/assert_example_results.py || {
-  cat .canary/cache/canary-hpc/batches/*/resource_pool.json || true
-  cat .canary/cache/canary-hpc/batches/*/canary-out.txt || true
-  cat TestResults/basic/second/second/canary-out.txt || true
-  cat TestResults/basic/second/second/canary-err.txt || true
-  exit 1
+# canary flux run reaches its allocation at `flux uri --remote`, an ssh:// URI, by running
+# `$FLUX_SSH HOST COMMAND...`.  This instance's brokers all run here.
+printf '#!/bin/sh\nshift\nexec "$@"\n' > "$HOME/flux-ssh"
+chmod +x "$HOME/flux-ssh"
+export FLUX_SSH="$HOME/flux-ssh"
+
+run_examples() {
+  echo " "
+  echo "------------------------ canary $* ----------------------"
+  echo " "
+  # Without this, a run that fails before it starts is checked against the previous run's results.
+  rm -rf .canary
+  canary -d "$@" ./examples > canary.log 2>&1 || true
+  python3 canary-src/.ci/assert_example_results.py || {
+    cat canary.log
+    cat .canary/sessions/*/flux*/canary-out.txt || true
+    exit 1
+  }
+  tail -1 canary.log
 }
 
-echo " "
-echo "------------------------Test 2----------------------"
-echo " "
-# Test 2
-exit_code=0
-canary -d run --show-excluded-tests -w -b scheduler=flux -b spec=count:3,nodes:any ./examples || exit_code=$?
-python3 canary-src/.ci/assert_example_results.py || {
-  cat .canary/cache/canary-hpc/batches/*/resource_pool.json || true
-  cat .canary/cache/canary-hpc/batches/*/canary-out.txt || true
-  cat TestResults/basic/second/second/canary-out.txt || true
-  cat TestResults/basic/second/second/canary-err.txt || true
-  exit 1
-}
+run_examples run -b scheduler=flux:py
+run_examples run -b scheduler=flux:sh -b spec=count:3,nodes:any
+run_examples flux run
 
-echo " "
 echo " "
 echo "----------------------- Done! ----------------------"
