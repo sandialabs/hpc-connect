@@ -1,9 +1,11 @@
 # Changelog
 
-## 26.12.27
+## 27.1.1
 
 ### Fixed
 
+- Cancelling a job of the local (`shell`) backend kills the processes that are still running
+  5 seconds after SIGTERM.  `cancel()` waited until they ended by themselves.
 - Slurm: when `sinfo` fails, it is retried twice, 10 s apart, and each failure is logged with
   its exit code and stderr. If every attempt fails, the `ValueError` includes them; before,
   the error was only "Unable to determine system configuration from sinfo".
