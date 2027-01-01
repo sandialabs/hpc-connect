@@ -1,5 +1,10 @@
 # Changelog
 
+## 27.1.1
+
+- Cancelling a job of the local (`shell`) backend kills the processes that are still running
+  5 seconds after SIGTERM.  `cancel()` waited until they ended by themselves.
+
 ## 26.12.10
 
 ### Breaking: configuration is validated with JSON Schema, not the `schema` library

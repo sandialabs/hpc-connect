@@ -162,7 +162,7 @@ class Subprocess(HPCProcess):
         return rc
 
     def cancel(self) -> None:
-        """Kill a process tree (including grandchildren)"""
+        """Terminate the process tree, and kill what is still running after 5 seconds."""
         logger.warning(f"cancelling shell batch with pid {self.proc.pid}")
         try:
             parent = psutil.Process(self.proc.pid)
@@ -175,7 +175,7 @@ class Subprocess(HPCProcess):
                 p.terminate()
             except Exception:  # nosec B110
                 pass
-        _, alive = psutil.wait_procs(children)
+        _, alive = psutil.wait_procs(children, timeout=5.0)
         for p in alive:
             try:
                 p.kill()
