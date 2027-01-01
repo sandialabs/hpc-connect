@@ -6,7 +6,7 @@ submitting batch jobs and launching parallel applications, so the same code can
 run against Slurm, PBS, Flux, a remote host, or the local machine simply by
 changing configuration.
 
-Support for each scheduler is provided by a backend plugin. The following
+Support for each scheduler is provided by a backend. The following
 backends ship with the package:
 
 | Backend      | Type string          | Notes                                             |
@@ -240,7 +240,7 @@ hpc_connect:
 
   backends:
     - name: this-site         # optional instance name (defaults to `type`)
-      type: slurm             # required backend type (plugin id)
+      type: slurm             # required backend type (see table above)
       config: {}              # backend-specific settings
 
       # How applications are launched under this backend.
@@ -307,48 +307,18 @@ hpc_connect:
           - --cpu-bind=cores
 ```
 
-## Extending: writing a backend plugin
+## Adding a backend
 
-Backends are discovered through the `hpc_connect` entry-point group, so a new
-scheduler can be added from a separate distribution without modifying
-`hpc_connect`. A plugin registers a `Backend` subclass via the
-`hpc_connect_backend` hook:
-
-```python
-import hpc_connect
-
-
-class MyBackend(hpc_connect.Backend):
-    type = "mybackend"
-
-    @classmethod
-    def default_config(cls) -> dict: ...
-
-    @property
-    def resource_specs(self) -> list[dict]: ...
-
-    @property
-    def valid_launchers(self) -> set[str]: ...
-
-    def submission_manager(self) -> hpc_connect.HPCSubmissionManager: ...
-
-    def launcher(self) -> hpc_connect.HPCLauncher: ...
-
-
-@hpc_connect.hookimpl
-def hpc_connect_backend():
-    return MyBackend
-```
-
-Expose it in the plugin's `pyproject.toml`:
+Subclass `hpc_connect.Backend`, implement its abstract members, and name the class in the
+`hpc_connect.backends` entry-point group in `pyproject.toml`:
 
 ```toml
-[project.entry-points."hpc_connect"]
-mybackend = "my_package"
+[project.entry-points."hpc_connect.backends"]
+mybackend = "my_package.backend:MyBackend"
 ```
 
-The bundled backends (`hpcc_slurm`, `hpcc_pbs`, `hpcc_flux`, `hpcc_remote`) are
-registered the same way and serve as reference implementations.
+The entry-point name must equal the class's `type`. Reinstall after editing entry points, even
+for an editable install. To accept alternate names, override the `matches` classmethod.
 
 ## Development
 

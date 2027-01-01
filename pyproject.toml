@@ -13,14 +13,14 @@ name = "hpc-connect"
 # Spack) still produce the correct version.  Runtime code (hpc_connect.version)
 # reads this via importlib.metadata for installed packages and augments it with
 # a git label only for editable/source checkouts.
-version = "26.12.10"
+version = "27.1.1"
 readme = "README.md"
 description = "hpc_connect: lightweight HPC submission and launching interfaces"
 requires-python = ">=3.10"
 
 # PLY is not used directly by hpc_connect, but some versions/configurations of the Flux HPC backend
 # depend on it.  Include it defensively to ensure Flux support works when that backend is used.
-dependencies = ["jsonschema>=4.0", "pluggy", "psutil", "PyYAML"]
+dependencies = ["jsonschema>=4.0", "psutil", "PyYAML"]
 
 [project.scripts]
 hpc-launch = "hpc_connect.__main__:launch"
@@ -29,11 +29,13 @@ hpcc = "hpc_connect.__main__:main"
 [project.optional-dependencies]
 dev = ["ruff", "mypy", "bandit", "pytest", "pytest-cov"]
 
-[project.entry-points."hpc_connect"]
-hpcc_flux = "hpcc_flux"
-hpcc_pbs = "hpcc_pbs"
-hpcc_slurm = "hpcc_slurm"
-hpcc_remote = "hpcc_remote"
+[project.entry-points."hpc_connect.backends"]
+local = "hpc_connect.local:LocalBackend"
+slurm = "hpcc_slurm.backend:SlurmBackend"
+pbs = "hpcc_pbs.backend:PBSBackend"
+flux = "hpcc_flux.py:FluxBackend"
+"flux.sh" = "hpcc_flux.shell:FluxBackend"
+remote_subprocess = "hpcc_remote.backend:RemoteBackend"
 
 [[tool.mypy.overrides]]
 module = "pkg_resources.*"
@@ -65,8 +67,6 @@ select = ["F", "I"]
 
 [tool.ruff.lint.per-file-ignores]
 "src/hpc_connect/__init__.py" = ["F401", "F403", "F405"]
-"src/hpcc_slurm/__init__.py" = ["F401", "F403", "F405"]
-"src/hpcc_flux/__init__.py" = ["F401", "F403", "F405"]
 "src/hpcc_flux/backend_hl.py" = ["F401", "F403", "F405"]
 "src/hpcc_subprocess/__init__.py" = ["F401", "F403", "F405"]
 "src/hpcc_mpi/__init__.py" = ["F401", "F403", "F405"]
