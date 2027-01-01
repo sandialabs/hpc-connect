@@ -2,46 +2,15 @@
 Overview
 --------
 
-`hpcc` is a lightweight and configurable wrapper around HPC schedulers and program launchers like
+`hpcc` is a lightweight wrapper around HPC schedulers and program launchers like
 `mpiexec` or `srun`. `hpcc` provides a single interface to multiple backends, simplifying the
-process of running jobs in an HPC environment.  backend implementation.
+process of running jobs in an HPC environment.
 
-Configuration
--------------
+Environment
+-----------
 
-The default behavior of `hpcc` can be changed by providing a yaml configuration file.  The default
-configuration is:
-
-.. code-block:: yaml
-
-   hpc_connect:
-     debug: false
-     backend: my.backend
-     backends:
-     - name: my.backend
-       type: local
-       submit:
-         default_options: []
-       launch:
-         name: openmpi
-         type: mpi
-         exec: mpiexec
-         numproc_flag: -n  # Flag to pass to the backend before giving it the number of processors to run on.
-         default_options: []  # Options to pass to the backend before any other arguments.
-         pre_options: []  # Command line options placed immediately before program to run
-         mpmd:
-           global_options: []
-           local_options: []
-
-Configurations are read from:
-
-1. Local configuration: ./hpc_connect.yaml
-2. Global configuration [1]: ~/.config/hpc_connect/config.yaml
-3. Site configuration [2]: sys.prefix/etc/hpc_connect/config.yaml
-
-[1] The global configuration will be read from the HPC_CONNECT_GLOBAL_CONFIG environment variable, if set
-[2] The site configuration will be read from the HPC_CONNECT_SITE_CONFIG environment variable, if set
-
+HPC_CONNECT_BACKEND      The backend to use when --backend is not given (for "info", else local).
+HPC_CONNECT_LAUNCH_ARGS  Arguments placed before yours on every launch command line.
 """
 
 import argparse
@@ -51,8 +20,6 @@ import os
 import sys
 from types import ModuleType
 
-from ..config import Config
-from . import config
 from . import info
 from . import launch
 
@@ -68,9 +35,7 @@ def main(argv: list[str] | None = None) -> int:
     args.extra_args = extra_args
 
     module = _commands[args.command]
-    cfg = Config()
-    cfg.set_main_options(args)
-    module.execute(cfg, args)
+    module.execute(args)
     return 0
 
 
@@ -80,22 +45,14 @@ def make_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--info", action="store_true", help="Show additional information and exit.")
     parser.add_argument(
-        "-c",
-        dest="config_mods",
-        action="append",
-        metavar="path",
-        help="colon-separated path to config that should be set, e.g. 'config:default:true'",
-    )
-    parser.add_argument(
         "--backend",
-        default=None,
-        help="Backend name or type to use for this command [default: configured backend]",
+        default=os.getenv("HPC_CONNECT_BACKEND"),
+        help="Backend to use for this command [default: $HPC_CONNECT_BACKEND]",
     )
     parser.add_argument(
         "--version", action="version", version=_v.version, help="Show hpc connect version and exit"
     )
     subparsers = parser.add_subparsers(dest="command")
-    add_command(subparsers, config)
     add_command(subparsers, info)
     add_command(subparsers, launch)
     _load_dev_command(subparsers)

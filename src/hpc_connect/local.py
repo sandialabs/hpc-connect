@@ -30,9 +30,9 @@ logger = logging.getLogger("hpc_connect.subprocess.backend")
 class LocalBackend(Backend):
     type = "local"
 
-    def __init__(self, cfg: dict[str, Any] | None = None) -> None:
+    def __init__(self, **options: Any) -> None:
         self._resource_specs: list[dict[str, Any]] | None = None
-        super().__init__(cfg=cfg)
+        super().__init__(**options)
 
     @classmethod
     def matches(cls, arg: str) -> bool:
@@ -45,24 +45,11 @@ class LocalBackend(Backend):
         assert self._resource_specs is not None
         return self._resource_specs
 
-    @classmethod
-    def default_config(cls) -> dict[str, Any]:
-        return {
-            "config": {},
-            "type": cls.type,
-            "launch": {
-                "default_options": [],
-                "pre_options": [],
-                "mpmd": {"global_options": [], "local_options": []},
-            },
-            "submit": {"default_options": [], "polling_interval": -1.0},
-        }
-
     def submission_manager(self) -> HPCSubmissionManager:
-        return HPCSubmissionManager(adapter=SubprocessAdapter(config=self.config["submit"]))
+        return HPCSubmissionManager(adapter=SubprocessAdapter())
 
     def launch_adapter(self) -> MPIExecAdapter:
-        return MPIExecAdapter(backend=self, config=self.config["launch"])
+        return MPIExecAdapter(backend=self)
 
     def launcher(self) -> HPCLauncher:
         return HPCLauncher(adapter=self.launch_adapter())
@@ -75,22 +62,15 @@ class LocalBackend(Backend):
             for pattern, rspec in data.items():
                 if fnmatch.fnmatch(host, pattern):
                     return rspec
-        cfg: dict[str, Any] = self.config["config"]
-        cpu_count: int | None = cfg.get("cpus_per_node")
-        if cpu_count is None:
-            cpu_count = cfg.get("cores_per_socket")
-            if cpu_count is not None:
-                cpu_count *= cfg.get("sockets_per_node") or 1
-        cpu_count = cpu_count or psutil.cpu_count() or 1
-        node_count: int = cfg.get("nnode") or 1
+        cpu_count: int = self.options.get("cpus_per_node") or psutil.cpu_count() or 1
+        node_count: int = self.options.get("nnode") or 1
 
         local_resource = {"type": "cpu", "count": cpu_count}
         return [{"type": "node", "count": node_count, "resources": [local_resource]}]
 
 
 class SubprocessAdapter(SubmissionAdapter):
-    def __init__(self, config: dict[str, Any]):
-        super().__init__(config=config)
+    def __init__(self) -> None:
         sh = shutil.which("sh")
         if sh is None:
             raise ValueError("sh not found on PATH")

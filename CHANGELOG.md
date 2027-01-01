@@ -2,6 +2,26 @@
 
 ## 27.1.1
 
+### Breaking: the configuration files are gone
+
+`hpc_connect.yaml`, the site and global configuration files, `hpcc config`, `hpcc -c`,
+`hpc_connect.Config`, `get_config` and `hpc_connect.schemas` are removed, with the `PyYAML` and
+`jsonschema` dependencies.  In their place:
+
+- `HPC_CONNECT_BACKEND` names the default backend.
+- `HPC_CONNECT_LAUNCH_ARGS` holds default launch arguments, for every backend.
+- Submission options go in `JobSpec.submit_args`.
+- `get_backend("local", nnode=2, cpus_per_node=8)` or `HPC_CONNECT_HOSTFILE` sets the local
+  backend's resources.  `cores_per_socket` and `sockets_per_node` are gone.
+
+The `pre_options`, `variables` and `mpmd` launch settings have no replacement.  `hpcc --backend`
+no longer sets the backend for the program it launches; `HPC_CONNECT_BACKEND` does.
+
+A backend's constructor takes keyword options instead of a configuration, and `default_config`,
+`configure` and `validate` are gone.  An adapter's `polling_interval` is an attribute.
+`hpc_connect.config.export()` does nothing, and stays until January 2028 for older Canary
+releases.
+
 ### Breaking: backends are found through entry points, not pluggy
 
 Each backend class is named in the `hpc_connect.backends` entry-point group; the old
@@ -16,6 +36,7 @@ gone.  Backend names and aliases are unchanged.  Editable installs must be reins
 
 ### Fixed
 
+- `HPCLauncher.submit(args, env=...)` raised a `TypeError`.
 - Cancelling a job of the local (`shell`) backend kills the processes that are still running
   5 seconds after SIGTERM.  `cancel()` waited until they ended by themselves.
 - Slurm: when `sinfo` fails, it is retried twice, 10 s apart, and each failure is logged with

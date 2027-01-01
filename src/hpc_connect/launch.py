@@ -1,7 +1,6 @@
 # Copyright NTESS. See COPYRIGHT file for details.
 #
 # SPDX-License-Identifier: MIT
-import copy
 import logging
 import os
 import shlex
@@ -11,14 +10,12 @@ from typing import Any
 from typing import Sequence
 
 from .backend import Backend
-from .schemas import launch_schema
 
 logger = logging.getLogger("hpc_connect.launch")
 
 
 class HPCLauncher:
     def __init__(self, adapter: "LaunchAdapter") -> None:
-        self.adapter = adapter
         self.backend = adapter.backend
 
     def __call__(
@@ -32,18 +29,15 @@ class HPCLauncher:
         argv = self.backend.build_launch_argv(args)
         if echo:
             print(f"Command line: {shlex.join(argv)}")
-        env = kwargs.get("env") or os.environ.copy()
-        if variables := self.adapter.config.get("variables"):
-            env.update(variables)
-        return subprocess.run(argv, env=env, **kwargs)
+        return subprocess.run(argv, **kwargs)
 
 
 class LaunchAdapter:
     name: str
 
-    def __init__(self, *, config: dict[str, Any], backend: "Backend") -> None:
-        self.config = launch_schema.validate(copy.deepcopy(config))
+    def __init__(self, *, backend: "Backend") -> None:
         self.backend = backend
+        self.default_args = shlex.split(os.getenv("HPC_CONNECT_LAUNCH_ARGS", ""))
 
     def build_argv(self, args: list[str]) -> list[str]:
         specs = self.parse(args)

@@ -19,20 +19,7 @@ class FakeBackend(hpc_connect.Backend):
 
     def __init__(self, specs):
         self._specs = specs
-        super().__init__({"type": self.type, "config": {}, "launch": {}})
-
-    @classmethod
-    def default_config(cls) -> dict:
-        return {
-            "type": cls.type,
-            "config": {},
-            "launch": {
-                "default_options": [],
-                "pre_options": [],
-                "mpmd": {"global_options": [], "local_options": []},
-            },
-            "submit": {"default_options": [], "polling_interval": 1.0},
-        }
+        super().__init__()
 
     @property
     def resource_specs(self) -> list[dict]:
@@ -59,9 +46,7 @@ def test_flux_shell_alloc_settings_raise_on_heterogeneous_nodes_for_uniform_cpu(
             {"type": "node", "count": 1, "resources": [{"type": "cpu", "count": 8}]},
         ]
     )
-    adapter = FluxShellAdapter(
-        backend=backend, config={"default_options": [], "polling_interval": 1.0}
-    )
+    adapter = FluxShellAdapter(backend=backend)
 
     try:
         adapter.get_alloc_settings(nodes=2)
@@ -78,7 +63,7 @@ def test_flux_py_alloc_settings_raise_on_heterogeneous_nodes_for_uniform_cpu():
             {"type": "node", "count": 1, "resources": [{"type": "cpu", "count": 8}]},
         ]
     )
-    adapter = FluxPyAdapter(backend=backend, config={"default_options": [], "polling_interval": 1.0})
+    adapter = FluxPyAdapter(backend=backend)
 
     try:
         adapter.get_alloc_settings(nodes=2)
@@ -90,25 +75,21 @@ def test_flux_py_alloc_settings_raise_on_heterogeneous_nodes_for_uniform_cpu():
 
 def test_flux_shell_run_uses_node_level_resource_view_without_sockets(monkeypatch):
     backend = FakeBackend([{"type": "node", "count": 3, "resources": [{"type": "cpu", "count": 8}]}])
-    adapter = FluxShellRunAdapter(
-        backend=backend,
-        config={"default_options": ["--nodes=%(nodes)d"], "pre_options": [], "mpmd": {}},
-    )
+    monkeypatch.setenv("HPC_CONNECT_LAUNCH_ARGS", "--nodes=%(nodes)d")
+    adapter = FluxShellRunAdapter(backend=backend)
     monkeypatch.setattr(adapter, "executable", lambda: ["flux", "run"])
 
     argv = adapter.join_specs([hpc_connect.launch.LaunchSpec(["-n", "17", "app"], processes=17)])
 
-    assert argv == ["flux", "run", "--nodes=2", "-n", "17", "app"]
+    assert argv == ["flux", "run", "--nodes=3", "-n", "17", "app"]
 
 
 def test_flux_py_run_uses_node_level_resource_view_without_sockets(monkeypatch):
     backend = FakeBackend([{"type": "node", "count": 3, "resources": [{"type": "cpu", "count": 8}]}])
-    adapter = FluxPyRunAdapter(
-        backend=backend,
-        config={"default_options": ["--nodes=%(nodes)d"], "pre_options": [], "mpmd": {}},
-    )
+    monkeypatch.setenv("HPC_CONNECT_LAUNCH_ARGS", "--nodes=%(nodes)d")
+    adapter = FluxPyRunAdapter(backend=backend)
     monkeypatch.setattr(adapter, "executable", lambda: ["flux", "run"])
 
     argv = adapter.join_specs([hpc_connect.launch.LaunchSpec(["-n", "17", "app"], processes=17)])
 
-    assert argv == ["flux", "run", "--nodes=2", "-n", "17", "app"]
+    assert argv == ["flux", "run", "--nodes=3", "-n", "17", "app"]

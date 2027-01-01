@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: MIT
 
-"""Tests for hpc_connect.util — time, serialize, collections, and util/__init__."""
+"""Tests for hpc_connect.util — time and util/__init__."""
 
 import datetime
 import os
@@ -203,79 +203,6 @@ def test_to_str_milliseconds():
 
 
 # ---------------------------------------------------------------------------
-# serialize / deserialize
-# ---------------------------------------------------------------------------
-
-
-def test_serialize_deserialize_roundtrip():
-    from hpc_connect.util.serialize import deserialize
-    from hpc_connect.util.serialize import serialize
-
-    obj = {"key": [1, 2, 3], "nested": {"a": True}}
-    assert deserialize(serialize(obj)) == obj
-
-
-def test_serialize_string():
-    from hpc_connect.util.serialize import deserialize
-    from hpc_connect.util.serialize import serialize
-
-    assert deserialize(serialize("hello")) == "hello"
-
-
-def test_compress64_expand64_roundtrip():
-    from hpc_connect.util.serialize import compress64
-    from hpc_connect.util.serialize import expand64
-
-    s = "the quick brown fox"
-    assert expand64(compress64(s)) == s
-
-
-# ---------------------------------------------------------------------------
-# collections.merge
-# ---------------------------------------------------------------------------
-
-
-def test_merge_dicts():
-    from hpc_connect.util.collections import merge
-
-    dest = {"a": 1, "b": 2}
-    result = merge(dest, {"b": 99, "c": 3})
-    assert result["a"] == 1
-    assert result["b"] == 99
-    assert result["c"] == 3
-
-
-def test_merge_lists():
-    from hpc_connect.util.collections import merge
-
-    dest = [1, 2, 3]
-    result = merge(dest, [3, 4, 5])
-    assert 1 in result and 4 in result
-    assert result.count(3) == 1  # no duplicates
-
-
-def test_merge_source_none_returns_none():
-    from hpc_connect.util.collections import merge
-
-    assert merge({"a": 1}, None) is None
-
-
-def test_merge_scalar_overwrite():
-    from hpc_connect.util.collections import merge
-
-    assert merge(1, 2) == 2
-
-
-def test_merge_nested():
-    from hpc_connect.util.collections import merge
-
-    dest = {"outer": {"inner": 1, "keep": 2}}
-    result = merge(dest, {"outer": {"inner": 99}})
-    assert result["outer"]["inner"] == 99
-    assert result["outer"]["keep"] == 2
-
-
-# ---------------------------------------------------------------------------
 # util/__init__ helpers
 # ---------------------------------------------------------------------------
 
@@ -307,15 +234,3 @@ def test_sanitize_path_replaces_illegal_chars():
     assert ":" not in result
     assert "*" not in result
     assert "/some/dir/" in result
-
-
-def test_safe_loads_valid_json():
-    from hpc_connect.util import safe_loads
-
-    assert safe_loads('{"a": 1}') == {"a": 1}
-
-
-def test_safe_loads_invalid_returns_string():
-    from hpc_connect.util import safe_loads
-
-    assert safe_loads("not json") == "not json"

@@ -75,7 +75,7 @@ def setup_parser(parser: argparse.ArgumentParser) -> None:
     )
 
 
-def execute(config, args: argparse.Namespace) -> None:  # noqa: ANN001 - config unused
+def execute(args: argparse.Namespace) -> None:
     rc = run(
         check=args.check,
         do_format=not args.no_format,

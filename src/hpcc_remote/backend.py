@@ -18,31 +18,18 @@ logger = logging.getLogger("hpc_connect.remote.backend")
 class RemoteBackend(hpc_connect.Backend):
     type = "remote_subprocess"
 
-    def __init__(self, cfg: dict[str, Any] | None = None) -> None:
+    def __init__(self, **options: Any) -> None:
         ssh = shutil.which("ssh")
         if ssh is None:
             raise ValueError("ssh not found on PATH")
-        super().__init__(cfg=cfg)
+        super().__init__(**options)
 
     @property
     def resource_specs(self) -> list[dict]:
         raise NotImplementedError
 
-    @classmethod
-    def default_config(cls) -> dict[str, Any]:
-        return {
-            "config": {},
-            "type": cls.type,
-            "launch": {
-                "default_options": [],
-                "pre_options": [],
-                "mpmd": {"global_options": [], "local_options": []},
-            },
-            "submit": {"default_options": [], "polling_interval": 0.5},
-        }
-
     def submission_manager(self) -> hpc_connect.HPCSubmissionManager:
-        return hpc_connect.HPCSubmissionManager(adapter=RemoteAdapter(config=self.config["submit"]))
+        return hpc_connect.HPCSubmissionManager(adapter=RemoteAdapter())
 
     def launch_adapter(self) -> hpc_connect.LaunchAdapter:
         raise NotImplementedError
@@ -52,11 +39,7 @@ class RemoteBackend(hpc_connect.Backend):
 
 
 class RemoteAdapter(SubmissionAdapter):
-    def __init__(self, config: dict[str, Any]) -> None:
-        super().__init__(config=config)
-
-    def polling_interval(self) -> float:
-        return super().polling_interval() or 0.5
+    polling_interval = 0.5
 
     def prepare(self, spec: hpc_connect.JobSpec) -> hpc_connect.JobSpec:
         sh = shutil.which("sh")

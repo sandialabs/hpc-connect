@@ -1,10 +1,10 @@
 # hpc-connect
 
-`hpc_connect` is a lightweight, configurable Python interface to HPC schedulers
+`hpc_connect` is a lightweight Python interface to HPC schedulers
 and program launchers. It provides a single, scheduler-agnostic API for
 submitting batch jobs and launching parallel applications, so the same code can
-run against Slurm, PBS, Flux, a remote host, or the local machine simply by
-changing configuration.
+run against Slurm, PBS, Flux, a remote host, or the local machine by naming a
+different backend.
 
 Support for each scheduler is provided by a backend. The following
 backends ship with the package:
@@ -30,7 +30,7 @@ Requires Python 3.10 or newer.
 
 `hpc_connect` is built around a few small pieces:
 
-- **`Backend`** — a scheduler abstraction selected from configuration. A backend
+- **`Backend`** — a scheduler abstraction selected by name. A backend
   knows the machine's resources (nodes, sockets, CPUs, GPUs) and hands out a
   submission manager and a launcher.
 - **`JobSpec`** — a declarative, backend-agnostic description of a single
@@ -51,8 +51,6 @@ Requires Python 3.10 or newer.
 ```python
 import hpc_connect
 
-# Select by configured instance name, by backend type, or fall back to the
-# single configured backend / the configured default.
 backend = hpc_connect.get_backend("slurm")
 
 print(backend.describe())  # human-readable resource summary
@@ -61,15 +59,15 @@ print(backend.count_per_node("cpu"))
 print(backend.is_homogeneous())
 ```
 
-`get_backend(name)` resolves `name` against the configuration in this order:
+`name` is a type from the table above or an alias: `shell` for `local`; `flux.py` or `flux:py`
+for `flux`; `flux:sh` or `flux-shell` for `flux.sh`. Without a name, `get_backend()` uses `$HPC_CONNECT_BACKEND`, and
+raises if it is not set.
 
-1. a backend entry whose `name` matches,
-2. otherwise a backend entry whose `type` matches,
-3. otherwise `name` is treated as a backend type with no per-entry overrides.
+Keyword options are passed to the backend, which ignores those it does not use:
 
-Called with no argument, it uses the configured default `backend`; if none is
-set but exactly one backend is configured, that one is used; otherwise the call
-is ambiguous and raises.
+- `local`: `nnode` (default 1) and `cpus_per_node` (default: this machine's count); a matching
+  `HPC_CONNECT_HOSTFILE` entry overrides both
+- `slurm`: `allow_hyperthreading`, to count hardware threads as CPUs
 
 Use `hpc_connect.backends()` to list the registered backend types.
 
@@ -141,7 +139,7 @@ print(result.returncode)
 The command line is assembled roughly as:
 
 ```
-<exec> <default_options> [user options] <pre_options> <application> [app options]
+<exec> $HPC_CONNECT_LAUNCH_ARGS [user options] <application> [app options]
 ```
 
 The launcher infers the process count from common `-n` / `-np` spellings and
@@ -190,121 +188,41 @@ Two entry points are installed:
 
 ### `hpcc`
 
-`hpcc` is the front-end wrapper. It exposes subcommands and applies
-configuration overrides:
+`hpcc` is the front-end wrapper:
 
 ```console
-hpcc --info                            # show overview / configuration help
+hpcc --info                            # show an overview
 hpcc --version
-hpcc -c backend:slurm launch -- ./my_app --flag
-```
-
-Configuration can be overridden inline with `-c path:to:key:value`.
-
-You can also persist settings to a config scope:
-
-```console
-hpcc config add --scope local backend:local
-hpcc config add --scope local backends:[{"type":"local"}]
-hpcc config show
+hpcc --backend slurm info              # show a backend's resources
+hpcc --backend slurm launch ./my_app --flag
 ```
 
 ### `hpc-launch`
 
 `hpc-launch` is a convenience shim equivalent to `hpcc launch`. It launches an
-application through the selected backend's launch configuration:
+application through the backend that `$HPC_CONNECT_BACKEND` names:
 
 ```console
 hpc-launch [launch options] <application> [application options]
 hpc-launch --dryrun -n 16 ./my_app     # print the command line without running
 ```
 
-## Configuration
-
-Configuration is YAML under a top-level `hpc_connect:` key. The minimal case
-just names a default backend:
-
-```yaml
-hpc_connect:
-  backend: slurm
-```
-
-The full shape is:
-
-```yaml
-hpc_connect:
-  debug: false
-
-  # Optional default backend for the CLI and get_backend() with no argument.
-  backend: this-site
-
-  backends:
-    - name: this-site         # optional instance name (defaults to `type`)
-      type: slurm             # required backend type (see table above)
-      config: {}              # backend-specific settings
-
-      # How applications are launched under this backend.
-      launch:
-        default_options: []   # options placed before user arguments
-        pre_options: []       # options placed immediately before the application
-        variables: {}         # environment overrides (name -> value)
-        mpmd:
-          global_options: []
-          local_options: []
-
-      # How jobs are submitted under this backend.
-      submit:
-        default_options: []   # options applied to every submission
-        polling_interval: 15.0
-```
-
-### Configuration scopes
-
-Configuration is read and merged from three scopes (later scopes override
-earlier ones):
-
-1. **Site** — `sys.prefix/etc/hpc_connect/config.yaml`
-   (or `$HPC_CONNECT_SITE_CONFIG`)
-2. **Global** — `~/.config/hpc_connect.yaml`
-   (or `$HPC_CONNECT_GLOBAL_CONFIG`, or `$XDG_CONFIG_HOME/hpc_connect/config.yaml`)
-3. **Local** — `./hpc_connect.yaml`
-
-### Environment variables
+## Environment variables
 
 | Variable                   | Purpose                                                     |
 | -------------------------- | ----------------------------------------------------------- |
+| `HPC_CONNECT_BACKEND`      | Backend to use when none is named                           |
+| `HPC_CONNECT_LAUNCH_ARGS`  | Arguments placed before the user's on every launch command line |
 | `HPC_CONNECT_DEBUG`        | Enable debug logging (`yes`/`true`/`1`/`on`)                |
 | `HPC_CONNECT_LOG_LEVEL`    | Set the log level explicitly (e.g. `INFO`, `DEBUG`)         |
-| `HPC_CONNECT_SITE_CONFIG`  | Override the site configuration file path                   |
-| `HPC_CONNECT_GLOBAL_CONFIG`| Override the global configuration file path                 |
 | `HPC_CONNECT_HOSTFILE`     | JSON file mapping host globs to resource specs (local backend) |
 | `HPC_CONNECT_HOSTNAME`     | Hostname used to match entries in `HPC_CONNECT_HOSTFILE`    |
 
-### Example configurations
+`HPC_CONNECT_LAUNCH_ARGS` is split as a shell would split it. `%(np)d`, `%(nodes)d` and
+`%(ranks_per_node)d` are filled in from the process count (`-n`), and are 0 without one:
 
-Local machine with the default launcher settings:
-
-```yaml
-hpc_connect:
-  backend: local
-  backends:
-    - type: local
-      launch:
-        default_options:
-          - --map-by
-          - ppr:%(np)d:cores
-```
-
-Slurm with `srun`:
-
-```yaml
-hpc_connect:
-  backend: slurm
-  backends:
-    - type: slurm
-      launch:
-        default_options:
-          - --cpu-bind=cores
+```console
+export HPC_CONNECT_LAUNCH_ARGS="--map-by ppr:%(ranks_per_node)d:node"
 ```
 
 ## Adding a backend

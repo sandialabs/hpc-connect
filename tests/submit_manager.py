@@ -2,8 +2,6 @@
 #
 # SPDX-License-Identifier: MIT
 
-from typing import Any
-
 from hpc_connect.futures import Future
 from hpc_connect.jobspec import JobSpec
 from hpc_connect.process import HPCProcess
@@ -31,8 +29,9 @@ class FakeProcess(HPCProcess):
 
 
 class FakeAdapter(SubmissionAdapter):
-    def __init__(self, *, config: dict[str, Any], proc: FakeProcess) -> None:
-        super().__init__(config=config)
+    polling_interval = 2.5
+
+    def __init__(self, *, proc: FakeProcess) -> None:
         self.proc = proc
         self.calls: list[tuple[JobSpec, bool]] = []
 
@@ -43,7 +42,7 @@ class FakeAdapter(SubmissionAdapter):
 
 def test_submission_manager_submit_returns_future():
     proc = FakeProcess(returncode=0)
-    adapter = FakeAdapter(config={"polling_interval": 2.5}, proc=proc)
+    adapter = FakeAdapter(proc=proc)
     manager = HPCSubmissionManager(adapter=adapter)
     spec = JobSpec(name="j", commands=["true"])
 
@@ -57,7 +56,7 @@ def test_submission_manager_submit_returns_future():
 
 def test_submission_manager_popen_returns_process_directly():
     proc = FakeProcess(returncode=0)
-    adapter = FakeAdapter(config={"polling_interval": 1.0}, proc=proc)
+    adapter = FakeAdapter(proc=proc)
     manager = HPCSubmissionManager(adapter=adapter)
     spec = JobSpec(name="j", commands=["true"])
 
@@ -65,8 +64,3 @@ def test_submission_manager_popen_returns_process_directly():
 
     assert returned is proc
     assert adapter.calls == [(spec, False)]
-
-
-def test_submission_adapter_default_polling_interval_is_one_second():
-    adapter = FakeAdapter(config={}, proc=FakeProcess())
-    assert adapter.polling_interval() == 1.0

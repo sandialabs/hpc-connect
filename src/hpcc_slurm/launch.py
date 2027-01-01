@@ -26,14 +26,9 @@ class SrunAdapter(LaunchAdapter):
     def _join_spmd(self, exec: str, spec: LaunchSpec) -> list[str]:
         argv = [exec]
         view = self.backend.resource_view(ranks=spec.processes)
-        for opt in self.config["default_options"]:
+        for opt in self.default_args:
             argv.append(self.expand_one(opt, **view))
-        launch_opts, program_opts = spec.partition()
-        for opt in launch_opts:
-            argv.append(self.expand_one(opt, **view))
-        for opt in self.config["pre_options"]:
-            argv.append(self.expand_one(opt, **view))
-        for opt in program_opts:
+        for opt in spec.args:
             argv.append(self.expand_one(opt, **view))
         return argv
 
@@ -52,8 +47,6 @@ class SrunAdapter(LaunchAdapter):
             launch_opts, program_opts = spec.partition()
             fp.write(ranks)
             view = self.backend.resource_view(ranks=p)
-            for opt in self.config["mpmd"]["local_options"]:
-                fp.write(f" {self.expand_one(opt, **view)}")
             iter_opts = iter(launch_opts)
             for opt in iter_opts:
                 if opt == "-n":
@@ -64,8 +57,6 @@ class SrunAdapter(LaunchAdapter):
                     continue
                 else:
                     fp.write(f" {self.expand_one(opt, **view)}")
-            for opt in self.config["pre_options"]:
-                fp.write(f" {self.expand_one(opt, **view)}")
             for opt in program_opts:
                 fp.write(f" {self.expand_one(opt, **view)}")
             fp.write("\n")
@@ -74,9 +65,7 @@ class SrunAdapter(LaunchAdapter):
             fh.write(fp.getvalue())
         cmd = [exec]
         view = self.backend.resource_view(ranks=np)
-        for opt in self.config["mpmd"]["global_options"]:
-            cmd.append(self.expand_one(opt, **view))
-        for opt in self.config["default_options"]:
+        for opt in self.default_args:
             cmd.append(self.expand_one(opt, **view))
         cmd.extend([f"-n{np}", "--multi-prog", file])
         return cmd

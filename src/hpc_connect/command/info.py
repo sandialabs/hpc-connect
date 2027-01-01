@@ -9,26 +9,8 @@ def setup_parser(parser: argparse.ArgumentParser) -> None:
     return None
 
 
-def execute(config: argparse.Namespace, args: argparse.Namespace) -> None:
-    if config.get("backend"):
-        print(format_backend_info(get_backend(config.get("backend"))))
-        return
-
-    entries = config.get("backends") or []
-    if not entries:
-        print(format_backend_info(get_backend("local")))
-        return
-
-    if len(entries) == 1:
-        selector = entries[0].get("name") or entries[0]["type"]
-        print(format_backend_info(get_backend(selector)))
-        return
-
-    blocks: list[str] = []
-    for entry in entries:
-        selector = entry.get("name") or entry["type"]
-        blocks.append(format_backend_info(get_backend(selector)))
-    print("\n\n".join(blocks))
+def execute(args: argparse.Namespace) -> None:
+    print(format_backend_info(get_backend(args.backend or "local")))
 
 
 def format_backend_info(backend) -> str:

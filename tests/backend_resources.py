@@ -12,20 +12,7 @@ class FakeBackend(hpc_connect.Backend):
 
     def __init__(self, specs):
         self._specs = specs
-        super().__init__({"type": self.type, "config": {}, "launch": {}})
-
-    @classmethod
-    def default_config(cls) -> dict:
-        return {
-            "type": cls.type,
-            "config": {},
-            "launch": {
-                "default_options": [],
-                "pre_options": [],
-                "mpmd": {"global_options": [], "local_options": []},
-            },
-            "submit": {"default_options": [], "polling_interval": 1.0},
-        }
+        super().__init__()
 
     @property
     def resource_specs(self) -> list[dict]:
