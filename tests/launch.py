@@ -2,6 +2,8 @@ import os
 from contextlib import contextmanager
 from pathlib import Path
 
+import pytest
+
 import hpc_connect
 
 
@@ -16,83 +18,46 @@ def working_dir(dirname: Path):
         os.chdir(save_cwd)
 
 
-@contextmanager
-def envmods(**kwargs):
-    save_env = os.environ.copy()
-    try:
-        for key in os.environ:
-            if key.startswith("HPC_CONNECT_"):
-                os.environ.pop(key)
-        os.environ.update(kwargs)
-        yield
-    finally:
-        os.environ.clear()
-        os.environ.update(save_env)
-
-
 mock_bin = os.path.join(os.path.dirname(__file__), "mock")
 
 
-def file_config(backend: str) -> str:
-    cfg = f"""\
-hpc_connect:
-  backend: {backend}
-  backends:
-  - name: my.slurm
-    type: slurm
-    launch:
-      default_options: []
-  - name: my.local
-    type: local
-    launch:
-      default_options: --map-by ppr:%(np)d:cores
-"""
-    return cfg
+LAUNCH_ARGS = "--map-by 'ppr:%(np)d:cores'"
 
 
-def test_file_config_1(tmpdir, capfd):
-    workspace = Path(tmpdir.strpath)
-    with envmods(HPC_CONNECT_GLOBAL_CONFIG=(workspace / "hpc_connect.yaml").as_posix()):
-        with working_dir(workspace):
-            with open(workspace / "hpc_connect.yaml", "w") as fh:
-                fh.write(file_config("slurm"))
-            backend = hpc_connect.get_backend()
-            launcher = backend.launcher()
-            launcher(["-n", "4", "-flag", "file", "executable", "--option"])
-            captured = capfd.readouterr()
-            out = captured.out.strip()
-            print(captured.err)
-            assert out == f"{mock_bin}/srun -n 4 -flag file executable --option"
+@pytest.mark.parametrize("backend,exe", [("local", "mpiexec"), ("slurm", "srun")])
+def test_launch_args(monkeypatch, backend, exe):
+    monkeypatch.setenv("HPC_CONNECT_LAUNCH_ARGS", LAUNCH_ARGS)
+    argv = hpc_connect.get_backend(backend).build_launch_argv(["-n", "4", "executable", "--option"])
+    assert argv == [
+        f"{mock_bin}/{exe}",
+        "--map-by",
+        "ppr:4:cores",
+        "-n",
+        "4",
+        "executable",
+        "--option",
+    ]
 
 
-def test_file_config_2(tmpdir, capfd):
-    workspace = Path(tmpdir.strpath)
-    with envmods(HPC_CONNECT_GLOBAL_CONFIG=(workspace / "hpc_connect.yaml").as_posix()):
-        with working_dir(workspace):
-            with open(workspace / "hpc_connect.yaml", "w") as fh:
-                fh.write(file_config("my.local"))
-            backend = hpc_connect.get_backend()
-            launcher = backend.launcher()
-            launcher(["-np", "4", "-flag", "file", "executable", "--option"])
-            captured = capfd.readouterr()
-            out = captured.out.strip()
-            assert (
-                out == f"{mock_bin}/mpiexec --map-by ppr:4:cores -np 4 -flag file executable --option"
-            )
+def test_launch_args_mpmd(monkeypatch):
+    monkeypatch.setenv("HPC_CONNECT_LAUNCH_ARGS", LAUNCH_ARGS)
+    argv = hpc_connect.get_backend("local").build_launch_argv(["-n", "4", "ls", ":", "-n", "5", "ls"])
+    expected = f"{mock_bin}/mpiexec --map-by ppr:9:cores -n 4 ls : -n 5 ls"
+    assert argv == expected.split()
 
 
-def test_file_config_3(tmpdir, capfd):
-    workspace = Path(tmpdir.strpath)
-    with envmods(HPC_CONNECT_GLOBAL_CONFIG=(workspace / "hpc_connect.yaml").as_posix()):
-        with working_dir(workspace):
-            with open(workspace / "hpc_connect.yaml", "w") as fh:
-                fh.write(file_config("my.slurm"))
-            backend = hpc_connect.get_backend()
-            launcher = backend.launcher()
-            launcher(["-np", "4", "-xflag", "file", "executable", "--option"])
-            captured = capfd.readouterr()
-            out = captured.out.strip()
-            assert out == f"{mock_bin}/srun -np 4 -xflag file executable --option"
+def test_launch_args_srun_mpmd(monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("HPC_CONNECT_LAUNCH_ARGS", LAUNCH_ARGS)
+    argv = hpc_connect.get_backend("slurm").build_launch_argv(["-n", "4", "ls", ":", "-n", "5", "ls"])
+    expected = f"{mock_bin}/srun --map-by ppr:9:cores -n9 --multi-prog launch-multi-prog.conf"
+    assert argv == expected.split()
+
+
+def test_launcher_passes_env(capfd):
+    backend = hpc_connect.get_backend("local")
+    backend.launch(["-n", "1", "executable"], env={"PATH": os.environ["PATH"]})
+    assert capfd.readouterr().out.strip() == f"{mock_bin}/mpiexec -n 1 executable"
 
 
 def test_default(capfd):
@@ -132,9 +97,6 @@ def test_srun_mpmd(capfd, tmpdir):
         argv = ["-n", "4", "./foo.sh", ":", "-n", "5", "./foo.sh", "-a"]
         launcher(argv)
         captured = capfd.readouterr()
-        print("HERE I AM", backend.default_config())
-        print("HERE I AM", backend.config)
-        print("HERE I AM", launcher.adapter.config)
         out = captured.out.strip()
         print(captured.err)
         assert out == f"{mock_bin}/srun -n9 --multi-prog launch-multi-prog.conf"

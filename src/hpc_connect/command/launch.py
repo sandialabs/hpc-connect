@@ -8,8 +8,6 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     import argparse
 
-    from ..config import Config
-
 description = "Wrapper to launch tool, such as mpiexec or srun"
 add_help = False
 
@@ -30,10 +28,10 @@ def setup_parser(parser: "argparse.ArgumentParser") -> None:
     )
 
 
-def execute(config: "Config", args: "argparse.Namespace") -> None:
+def execute(args: "argparse.Namespace") -> None:
     from .. import get_backend
 
-    backend = get_backend(config.get("backend"))
+    backend = get_backend(args.backend)
     cmd = backend.build_launch_argv(list(args.extra_args))
     if args.dryrun:
         print(shlex.join(cmd))

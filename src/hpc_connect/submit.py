@@ -1,7 +1,6 @@
 # Copyright NTESS. See COPYRIGHT file for details.
 #
 # SPDX-License-Identifier: MIT
-from typing import Any
 from typing import Protocol
 
 from .futures import Future
@@ -15,8 +14,9 @@ class SubmissionFailedError(Exception):
 
 
 class Adapter(Protocol):
+    polling_interval: float
+
     def submit(self, spec: JobSpec, exclusive: bool = False) -> HPCProcess: ...
-    def polling_interval(self) -> float: ...
 
 
 class SubmissionManagerProtocol(Protocol):
@@ -25,12 +25,8 @@ class SubmissionManagerProtocol(Protocol):
 
 
 class SubmissionAdapter:
-    def __init__(self, *, config: dict[str, Any]) -> None:
-        self.config = config
-
-    def polling_interval(self) -> float:
-        value = self.config.get("polling_interval", 0)
-        return float(value) if value and float(value) > 0 else 1.0
+    #: Seconds between checks of a submitted job.
+    polling_interval: float = 1.0
 
     def submit(self, spec: JobSpec, exclusive: bool = False) -> HPCProcess:
         raise NotImplementedError
@@ -42,7 +38,7 @@ class HPCSubmissionManager:
 
     def submit(self, spec: JobSpec, exclusive: bool = False) -> Future:
         proc = self.adapter.submit(spec, exclusive=exclusive)
-        return Future(proc, polling_interval=self.adapter.polling_interval() or 1.0)
+        return Future(proc, polling_interval=self.adapter.polling_interval)
 
     def popen(self, spec: JobSpec, exclusive: bool = False) -> HPCProcess:
         return self.adapter.submit(spec, exclusive=exclusive)

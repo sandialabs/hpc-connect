@@ -24,12 +24,12 @@ logger = logging.getLogger("hpc_connect.flux.shell.backend")
 class FluxBackend(hpc_connect.Backend):
     type = "flux.sh"
 
-    def __init__(self, cfg: dict[str, Any] | None = None) -> None:
+    def __init__(self, **options: Any) -> None:
         flux = shutil.which("flux")
         if flux is None:
             raise ValueError("flux not found on PATH")
         self._resource_specs: list[dict] | None = None
-        super().__init__(cfg=cfg)
+        super().__init__(**options)
 
     @classmethod
     def matches(cls, arg: str) -> bool:
@@ -45,46 +45,27 @@ class FluxBackend(hpc_connect.Backend):
         assert self._resource_specs is not None
         return self._resource_specs
 
-    @classmethod
-    def default_config(cls) -> dict[str, Any]:
-        return {
-            "config": {},
-            "type": cls.type,
-            "launch": {
-                "default_options": [],
-                "pre_options": [],
-                "mpmd": {"global_options": [], "local_options": []},
-            },
-            "submit": {"default_options": [], "polling_interval": 15.0},
-        }
-
     def supports_dependencies(self) -> bool:
         return True
 
     def submission_manager(self) -> hpc_connect.HPCSubmissionManager:
-        return hpc_connect.HPCSubmissionManager(
-            adapter=FluxAdapter(backend=self, config=self.config["submit"])
-        )
+        return hpc_connect.HPCSubmissionManager(adapter=FluxAdapter(backend=self))
 
     def launch_adapter(self) -> "FluxRunAdapter":
-        return FluxRunAdapter(backend=self, config=self.config["launch"])
+        return FluxRunAdapter(backend=self)
 
     def launcher(self) -> hpc_connect.HPCLauncher:
         return hpc_connect.HPCLauncher(adapter=self.launch_adapter())
 
 
 class FluxAdapter:
-    def __init__(self, backend: FluxBackend, config: dict[str, Any]) -> None:
-        self.config = config
+    polling_interval = 15.0
+
+    def __init__(self, backend: FluxBackend) -> None:
         self.backend = backend
         flux = shutil.which("flux")
         if flux is None:
             raise ValueError("flux not found on PATH")
-
-    def polling_interval(self) -> float:
-        if self.config["polling_interval"] > 0:
-            return self.config["polling_interval"]
-        return 15.0
 
     def prepare(self, spec: hpc_connect.JobSpec, exclusive: bool = False) -> hpc_connect.JobSpec:
         duration = int(spec.time_limit + 60)
@@ -108,8 +89,6 @@ class FluxAdapter:
             s.write(f"#flux: --output={spec.output}\n")
         if spec.error:
             s.write(f"#flux: --error={spec.error}\n")
-        for arg in self.config["default_options"]:
-            s.write(f"#flux: {arg}\n")
         for arg in spec.submit_args:
             s.write(f"#flux: {arg}\n")
         for var, val in spec.env.items():
@@ -181,13 +160,8 @@ class FluxRunAdapter(LaunchAdapter):
     def _join_spmd(self, spec: LaunchSpec) -> list[str]:
         argv = self.executable()
         view = self.backend.resource_view(ranks=spec.processes)
-        for opt in self.config["default_options"]:
+        for opt in self.default_args:
             argv.append(self.expand_one(opt, **view))
-        launch_opts, program_opts = spec.partition()
-        for opt in launch_opts:
-            argv.append(self.expand_one(opt, **view))
-        for opt in self.config["pre_options"]:
-            argv.append(self.expand_one(opt, **view))
-        for opt in program_opts:
+        for opt in spec.args:
             argv.append(self.expand_one(opt, **view))
         return argv

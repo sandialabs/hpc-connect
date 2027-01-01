@@ -1,5 +1,4 @@
 import abc
-import copy
 import io
 import logging
 import math
@@ -7,8 +6,6 @@ from functools import cached_property
 from typing import TYPE_CHECKING
 from typing import Any
 
-from .schemas import backend_schema
-from .schemas import resource_schema
 from .topology import HeterogeneousTopologyError
 from .topology import Topology
 
@@ -30,20 +27,12 @@ rtype_aliases: dict[str, list[str]] = {
 class Backend(abc.ABC):
     type: str
 
-    def __init__(self, cfg: dict[str, Any] | None = None) -> None:
-        self._configured: bool = False
-        self.config = self.configure(cfg=cfg)
-        self._configured = True
+    def __init__(self, **options: Any) -> None:
+        self.options = options
         self.aliases: dict[str, str] = {
             alias: canonical for canonical, aliases in rtype_aliases.items() for alias in aliases
         }
         self._topology: Topology | None = None
-
-    @classmethod
-    @abc.abstractmethod
-    def default_config(cls) -> dict[str, Any]:
-        """Return a complete default configuration for this backend."""
-        ...
 
     @property
     @abc.abstractmethod
@@ -55,7 +44,7 @@ class Backend(abc.ABC):
 
     @property
     def name(self) -> str:
-        return self.config.get("name") or self.type
+        return self.type
 
     @abc.abstractmethod
     def submission_manager(self) -> "SubmissionManagerProtocol": ...
@@ -65,12 +54,6 @@ class Backend(abc.ABC):
 
     @abc.abstractmethod
     def launch_adapter(self) -> "LaunchAdapter": ...
-
-    def configure(self, cfg: dict[str, Any] | None = None) -> dict[str, Any]:
-        if self._configured:
-            raise RuntimeError("Backend is frozen; configure() is not allowed")
-        cfg = copy.deepcopy(cfg or self.default_config())
-        return backend_schema.validate(cfg)
 
     def build_launch_argv(self, args: list[str]) -> list[str]:
         return self.launch_adapter().build_argv(args)
@@ -95,14 +78,6 @@ class Backend(abc.ABC):
 
     def supports_dependencies(self) -> bool:
         return False
-
-    def validate(self) -> None:
-        for rspec in self.resource_specs:
-            self._canonicalize_rspec(rspec)
-        resource_schema.validate({"resources": self.resource_specs})
-        nodes = self.topology.by_type("node")
-        if not nodes:
-            raise ValueError("Backend must define node resources")
 
     @property
     def topology(self) -> Topology:
@@ -216,11 +191,6 @@ class Backend(abc.ABC):
             if per_node > 0:
                 nodes = max(nodes, int(math.ceil(count / per_node)))
         return nodes
-
-    def _canonicalize_rspec(self, rspec: dict) -> None:
-        rspec["type"] = self.canonical_type_name(rspec["type"])
-        for child in rspec.get("resources", []) or []:
-            self._canonicalize_rspec(child)
 
     def canonical_type_name(self, rtype: str) -> str:
         if canonical := self.aliases.get(rtype):

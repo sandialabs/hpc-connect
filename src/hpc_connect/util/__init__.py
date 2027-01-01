@@ -2,8 +2,6 @@
 #
 # SPDX-License-Identifier: MIT
 
-import json
-import json.decoder
 import os
 import re
 import stat
@@ -16,15 +14,7 @@ from psutil import cpu_count
 from .time import hhmmss
 from .time import time_in_seconds
 
-__all__ = [
-    "hhmmss",
-    "time_in_seconds",
-    "cpu_count",
-    "set_executable",
-    "partition",
-    "sanitize_path",
-    "safe_loads",
-]
+__all__ = ["hhmmss", "time_in_seconds", "cpu_count", "set_executable", "partition", "sanitize_path"]
 
 
 def set_executable(path: str | Path) -> None:
@@ -55,10 +45,3 @@ def sanitize_path(path: str) -> str:
     dirname, basename = os.path.split(path)
     basename = re.sub(r"[^\w_. -]", "_", basename).strip("_")
     return os.path.join(dirname, basename)
-
-
-def safe_loads(arg):
-    try:
-        return json.loads(arg)
-    except json.decoder.JSONDecodeError:
-        return arg

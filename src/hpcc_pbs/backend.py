@@ -22,7 +22,7 @@ logger = logging.getLogger("hpc_connect.pbs.backend")
 class PBSBackend(hpc_connect.Backend):
     type = "pbs"
 
-    def __init__(self, cfg: dict[str, Any] | None = None) -> None:
+    def __init__(self, **options: Any) -> None:
         qsub = shutil.which("qsub")
         if qsub is None:
             raise ValueError("qsub not found on PATH")
@@ -33,7 +33,7 @@ class PBSBackend(hpc_connect.Backend):
         if qdel is None:
             raise ValueError("qdel not found on PATH")
         self._resource_specs: list[dict] | None = None
-        super().__init__(cfg=cfg)
+        super().__init__(**options)
 
     @property
     def resource_specs(self) -> list[dict]:
@@ -45,41 +45,24 @@ class PBSBackend(hpc_connect.Backend):
         assert self._resource_specs is not None
         return self._resource_specs
 
-    @classmethod
-    def default_config(cls) -> dict[str, Any]:
-        return {
-            "config": {},
-            "type": cls.type,
-            "launch": {
-                "default_options": [],
-                "pre_options": [],
-                "mpmd": {"global_options": [], "local_options": []},
-            },
-            "submit": {"default_options": [], "polling_interval": 5.0},
-        }
-
     def submission_manager(self) -> hpc_connect.HPCSubmissionManager:
-        return hpc_connect.HPCSubmissionManager(
-            adapter=QsubAdapter(backend=self, config=self.config["submit"])
-        )
+        return hpc_connect.HPCSubmissionManager(adapter=QsubAdapter(backend=self))
 
     def launch_adapter(self) -> MPIExecAdapter:
-        return MPIExecAdapter(backend=self, config=self.config["launch"])
+        return MPIExecAdapter(backend=self)
 
     def launcher(self) -> hpc_connect.HPCLauncher:
         return hpc_connect.HPCLauncher(adapter=self.launch_adapter())
 
 
 class QsubAdapter(SubmissionAdapter):
-    def __init__(self, backend: PBSBackend, config: dict[str, Any]) -> None:
+    polling_interval = 5.0
+
+    def __init__(self, backend: PBSBackend) -> None:
         qsub = shutil.which("qsub")
         if qsub is None:
             raise ValueError("qsub not found on PATH")
-        super().__init__(config=config)
         self.backend = backend
-
-    def polling_interval(self) -> float:
-        return super().polling_interval() or 5.0
 
     def cpus_per_node(self, spec: hpc_connect.JobSpec, exclusive: bool) -> int:
         """Number of CPUs to request on each node of the allocation.
@@ -137,8 +120,6 @@ class QsubAdapter(SubmissionAdapter):
             if spec.error:
                 if spec.error != spec.output:
                     fh.write(f"#PBS -e {spec.error}\n")
-            for arg in self.config["default_options"]:
-                fh.write(f"#PBS {arg}\n")
             for arg in spec.submit_args:
                 fh.write(f"#PBS {arg}\n")
             for var, val in spec.env.items():

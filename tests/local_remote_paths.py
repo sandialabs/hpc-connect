@@ -11,7 +11,7 @@ from hpcc_remote.backend import RemoteAdapter
 
 def test_local_prepare_sanitizes_script_name(tmp_path):
     spec = JobSpec("job/name", ["ls"], script_name="../submit job?.sh", workspace=tmp_path)
-    prepared = SubprocessAdapter(config={}).prepare(spec)
+    prepared = SubprocessAdapter().prepare(spec)
     sanitized = sanitize_script_name("../submit job?.sh")
 
     assert prepared.script_name == sanitized
@@ -21,7 +21,7 @@ def test_local_prepare_sanitizes_script_name(tmp_path):
 
 def test_remote_prepare_sanitizes_script_name(tmp_path):
     spec = JobSpec("job/name", ["ls"], script_name="../submit job?.sh", workspace=tmp_path)
-    prepared = RemoteAdapter(config={}).prepare(spec)
+    prepared = RemoteAdapter().prepare(spec)
     sanitized = sanitize_script_name("../submit job?.sh")
 
     assert prepared.script_name == sanitized

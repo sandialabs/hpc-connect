@@ -20,7 +20,7 @@ requires-python = ">=3.10"
 
 # PLY is not used directly by hpc_connect, but some versions/configurations of the Flux HPC backend
 # depend on it.  Include it defensively to ensure Flux support works when that backend is used.
-dependencies = ["jsonschema>=4.0", "psutil", "PyYAML"]
+dependencies = ["psutil"]
 
 [project.scripts]
 hpc-launch = "hpc_connect.__main__:launch"
@@ -96,15 +96,7 @@ module = "psutil"
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
-module = "jsonschema.*"
-ignore_missing_imports = true
-
-[[tool.mypy.overrides]]
 module = "flux"
-ignore_missing_imports = true
-
-[[tool.mypy.overrides]]
-module = "yaml"
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]

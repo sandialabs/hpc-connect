@@ -27,7 +27,7 @@ def adapter(monkeypatch):
     )
     monkeypatch.setattr(flux_shell.FluxBackend, "resource_specs", property(lambda self: NODE_SPECS))
     backend = flux_shell.FluxBackend()
-    return flux_shell.FluxAdapter(backend=backend, config=backend.config["submit"])
+    return flux_shell.FluxAdapter(backend=backend)
 
 
 def _write_script(adapter, workspace: Path, exclusive: bool, **kwargs) -> str:

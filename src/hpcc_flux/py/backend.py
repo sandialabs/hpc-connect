@@ -33,7 +33,7 @@ class FluxSubmissionManager:
 
     def submit(self, spec: hpc_connect.JobSpec, exclusive: bool = False) -> FluxFuture:
         proc = self.adapter.submit(spec, exclusive=exclusive)
-        return FluxFuture(proc, polling_interval=self.adapter.polling_interval())
+        return FluxFuture(proc, polling_interval=self.adapter.polling_interval)
 
     def popen(self, spec: hpc_connect.JobSpec, exclusive: bool = False) -> FluxProcess:
         return self.adapter.submit(spec, exclusive=exclusive)
@@ -42,11 +42,11 @@ class FluxSubmissionManager:
 class FluxBackend(hpc_connect.Backend):
     type = "flux"
 
-    def __init__(self, cfg: dict[str, Any] | None = None) -> None:
+    def __init__(self, **options: Any) -> None:
         self._resource_specs: list[dict] | None = None
         self.executor: flux.job.FluxExecutor | None = flux.job.FluxExecutor()
         self.handle = flux.Flux()
-        super().__init__(cfg=cfg)
+        super().__init__(**options)
 
     @classmethod
     def matches(cls, arg: str) -> bool:
@@ -62,27 +62,14 @@ class FluxBackend(hpc_connect.Backend):
         assert self._resource_specs is not None
         return self._resource_specs
 
-    @classmethod
-    def default_config(cls) -> dict[str, Any]:
-        return {
-            "config": {},
-            "type": cls.type,
-            "launch": {
-                "default_options": [],
-                "pre_options": [],
-                "mpmd": {"global_options": [], "local_options": []},
-            },
-            "submit": {"default_options": [], "polling_interval": 1.0},
-        }
-
     def supports_subscheduling(self) -> bool:
         return True
 
     def submission_manager(self) -> "FluxSubmissionManager":
-        return FluxSubmissionManager(adapter=FluxAdapter(backend=self, config=self.config["submit"]))
+        return FluxSubmissionManager(adapter=FluxAdapter(backend=self))
 
     def launch_adapter(self) -> "FluxRunAdapter":
-        return FluxRunAdapter(backend=self, config=self.config["launch"])
+        return FluxRunAdapter(backend=self)
 
     def launcher(self) -> hpc_connect.HPCLauncher:
         return hpc_connect.HPCLauncher(adapter=self.launch_adapter())
@@ -90,15 +77,10 @@ class FluxBackend(hpc_connect.Backend):
 
 class FluxAdapter:
     lock: multiprocessing.synchronize.RLock = multiprocessing.RLock()
+    polling_interval = 1.0
 
-    def __init__(self, backend: FluxBackend, config: dict[str, Any]) -> None:
-        self.config = config
+    def __init__(self, backend: FluxBackend) -> None:
         self.backend = backend
-
-    def polling_interval(self) -> float:
-        if self.config["polling_interval"] > 0:
-            return self.config["polling_interval"]
-        return 1.0
 
     def submit(self, spec: hpc_connect.JobSpec, exclusive: bool = False) -> FluxProcess:
         jobspec = self.prepare(spec, exclusive=exclusive)
@@ -123,8 +105,6 @@ class FluxAdapter:
                 fh.write(f"#flux: --output={spec.output}\n")
             if spec.error:
                 fh.write(f"#flux: --error={spec.error}\n")
-            for arg in self.config["default_options"]:
-                fh.write(f"#flux: {arg}\n")
             for arg in spec.submit_args:
                 fh.write(f"#flux: {arg}\n")
             for var, val in spec.env.items():
@@ -209,13 +189,8 @@ class FluxRunAdapter(LaunchAdapter):
     def _join_spmd(self, spec: LaunchSpec) -> list[str]:
         argv = self.executable()
         view = self.backend.resource_view(ranks=spec.processes)
-        for opt in self.config["default_options"]:
+        for opt in self.default_args:
             argv.append(self.expand_one(opt, **view))
-        launch_opts, program_opts = spec.partition()
-        for opt in launch_opts:
-            argv.append(self.expand_one(opt, **view))
-        for opt in self.config["pre_options"]:
-            argv.append(self.expand_one(opt, **view))
-        for opt in program_opts:
+        for opt in spec.args:
             argv.append(self.expand_one(opt, **view))
         return argv

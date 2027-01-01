@@ -33,7 +33,7 @@ def _hpc_connect_version() -> str:
 class SlurmBackend(hpc_connect.Backend):
     type = "slurm"
 
-    def __init__(self, cfg: dict[str, Any] | None = None) -> None:
+    def __init__(self, **options: Any) -> None:
         sbatch = shutil.which("sbatch")
         if sbatch is None:
             raise ValueError("sbatch not found on PATH")
@@ -41,13 +41,13 @@ class SlurmBackend(hpc_connect.Backend):
         if sacct is None:
             raise ValueError("sacct not found on PATH")
         self._resource_specs: list[dict] | None = None
-        super().__init__(cfg=cfg)
+        super().__init__(**options)
 
     @property
     def allow_hyperthreading(self) -> bool:
         """Count hardware threads as schedulable CPUs. Set via
         ``get_backend("slurm", allow_hyperthreading=True)``."""
-        return bool(self.config.get("config", {}).get("allow_hyperthreading", False))
+        return bool(self.options.get("allow_hyperthreading", False))
 
     @property
     def resource_specs(self) -> list[dict]:
@@ -59,44 +59,27 @@ class SlurmBackend(hpc_connect.Backend):
         assert self._resource_specs is not None
         return self._resource_specs
 
-    @classmethod
-    def default_config(cls) -> dict[str, Any]:
-        return {
-            "config": {},
-            "type": cls.type,
-            "launch": {
-                "default_options": [],
-                "pre_options": [],
-                "mpmd": {"global_options": [], "local_options": []},
-            },
-            "submit": {"default_options": [], "polling_interval": 15.0},
-        }
-
     def supports_dependencies(self) -> bool:
         return True
 
     def submission_manager(self) -> hpc_connect.HPCSubmissionManager:
-        return hpc_connect.HPCSubmissionManager(
-            adapter=SbatchAdapter(backend=self, config=self.config["submit"])
-        )
+        return hpc_connect.HPCSubmissionManager(adapter=SbatchAdapter(backend=self))
 
     def launch_adapter(self):
-        return SrunAdapter(backend=self, config=self.config["launch"])
+        return SrunAdapter(backend=self)
 
     def launcher(self) -> hpc_connect.HPCLauncher:
         return hpc_connect.HPCLauncher(adapter=self.launch_adapter())
 
 
 class SbatchAdapter(SubmissionAdapter):
-    def __init__(self, backend: SlurmBackend, config: dict[str, Any]) -> None:
-        super().__init__(config=config)
+    polling_interval = 15.0
+
+    def __init__(self, backend: SlurmBackend) -> None:
         self.backend = backend
         sbatch = shutil.which("sbatch")
         if sbatch is None:
             raise ValueError("sbatch not found on PATH")
-
-    def polling_interval(self) -> float:
-        return super().polling_interval() or 15.0
 
     def prepare(self, spec: hpc_connect.JobSpec, exclusive: bool = False) -> hpc_connect.JobSpec:
         sh = shutil.which("sh")
@@ -127,8 +110,6 @@ class SbatchAdapter(SubmissionAdapter):
             s.write(f"#SBATCH --output={spec.output}\n")
         if spec.dependencies:
             s.write(f"#SBATCH --dependency=afterany:{':'.join(spec.dependencies)}\n")
-        for arg in self.config["default_options"]:
-            s.write(f"#SBATCH {arg}\n")
         for arg in spec.submit_args:
             s.write(f"#SBATCH {arg}\n")
         for var, val in spec.env.items():

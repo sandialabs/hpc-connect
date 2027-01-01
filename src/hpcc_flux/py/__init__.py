@@ -31,8 +31,7 @@ except Exception as e:
         def matches(cls, arg: str) -> bool:
             return arg in ("flux", "flux.py", "flux:py")
 
-        @classmethod
-        def default_config(cls) -> dict[str, Any]:
+        def __new__(cls, **options: Any) -> "BadFluxBackend":
             raise RuntimeError(message)
 
     FluxBackend = BadFluxBackend
