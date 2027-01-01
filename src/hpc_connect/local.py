@@ -12,12 +12,10 @@ import time
 import weakref
 from typing import Any
 from typing import TextIO
-from typing import Type
 
 import psutil
 
 from .backend import Backend
-from .hookspec import hookimpl
 from .jobspec import JobSpec
 from .launch import HPCLauncher
 from .mpi import MPIExecAdapter
@@ -189,8 +187,3 @@ def streamify(arg: str | None) -> TextIO | None:
     if dirname := os.path.dirname(arg):
         os.makedirs(dirname, exist_ok=True)
     return open(arg, mode="w")
-
-
-@hookimpl
-def hpc_connect_backend() -> Type[LocalBackend]:
-    return LocalBackend

@@ -2,6 +2,18 @@
 
 ## 27.1.1
 
+### Breaking: backends are found through entry points, not pluggy
+
+Each backend class is named in the `hpc_connect.backends` entry-point group; the old
+`hpc_connect` group is no longer read.  `pluggy` is no longer a dependency.
+`hpc_connect.hookimpl`, the `hpc_connect_backend` hook and `hpc_connect.pluginmanager` are
+gone.  Backend names and aliases are unchanged.  Editable installs must be reinstalled.
+
+### Changed
+
+- When the `flux:py` backend is unavailable, the error says whether the Flux Python bindings
+  were not found or failed to import, and suggests `flux:sh`.
+
 ### Fixed
 
 - Cancelling a job of the local (`shell`) backend kills the processes that are still running
