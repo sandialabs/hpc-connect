@@ -1,5 +1,13 @@
 # Changelog
 
+## 26.12.27
+
+### Fixed
+
+- Slurm: when `sinfo` fails, it is retried twice, 10 s apart, and each failure is logged with
+  its exit code and stderr. If every attempt fails, the `ValueError` includes them; before,
+  the error was only "Unable to determine system configuration from sinfo".
+
 ## 26.12.10
 
 ### Breaking: configuration is validated with JSON Schema, not the `schema` library

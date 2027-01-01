@@ -9,6 +9,7 @@ import re
 import shlex
 import shutil
 import subprocess
+import time
 from typing import Any
 
 logger = logging.getLogger("hpc_connect.slurm.discover")
@@ -66,6 +67,30 @@ def _parse_sinfo_line(line: str, cmd_line: str, allow_hyperthreading: bool = Fal
     return info
 
 
+SINFO_ATTEMPTS = 3
+SINFO_RETRY_DELAY = 10.0  # seconds between attempts
+
+
+def _run_sinfo(args: list[str]) -> subprocess.CompletedProcess:
+    """Run sinfo, retrying a failure: slurmctld can be briefly unreachable."""
+    for attempt in range(1, SINFO_ATTEMPTS + 1):
+        try:
+            return subprocess.run(args, check=True, encoding="utf-8", capture_output=True)
+        except subprocess.CalledProcessError as e:
+            logger.warning(
+                "%s failed (exit %s, attempt %d of %d): %s",
+                shlex.join(args),
+                e.returncode,
+                attempt,
+                SINFO_ATTEMPTS,
+                (e.stderr or "").strip() or "(no stderr)",
+            )
+            if attempt == SINFO_ATTEMPTS:
+                raise
+            time.sleep(SINFO_RETRY_DELAY)
+    raise AssertionError("unreachable")
+
+
 def read_sinfo(allow_hyperthreading: bool = False) -> list[dict[str, Any]] | None:
     if sinfo := shutil.which("sinfo"):
         opts = [
@@ -79,9 +104,13 @@ def read_sinfo(allow_hyperthreading: bool = False) -> list[dict[str, Any]] | Non
         format = " ".join(opts)
         args = [sinfo, "-e", "-o", format]
         try:
-            proc = subprocess.run(args, check=True, encoding="utf-8", capture_output=True)
-        except subprocess.CalledProcessError:
-            return None
+            proc = _run_sinfo(args)
+        except subprocess.CalledProcessError as e:
+            stderr = (e.stderr or "").strip() or "(no stderr)"
+            raise ValueError(
+                f"Unable to determine system configuration: {shlex.join(args)} failed "
+                f"{SINFO_ATTEMPTS} times (exit {e.returncode}): {stderr}"
+            ) from e
         else:
             resources: list[dict[str, Any]] = []
             for line in proc.stdout.split("\n"):
