@@ -65,6 +65,8 @@ echo " "
 echo "------------------------Test 2----------------------"
 echo " "
 # Test 2
+# Without this, a run that fails before it starts is checked against Test 1's results.
+rm -rf .canary
 exit_code=0
 canary -d run --show-excluded-tests -w -b scheduler=pbs -b spec=count:3 ./examples || exit_code=$?
 python3 canary-src/.ci/assert_example_results.py || {

@@ -15,6 +15,10 @@ python3 -m pip install ./canary-src
 python3 -m pip install --no-deps "hpc-connect@git+https://git@github.com/sandialabs/hpc-connect@$BRANCH_NAME"
 canary fetch examples
 
+# Some of these need the Flux bindings, so the unit-tests job skips them
+python3 -m pip install pytest
+python3 -m pytest -p no:cacheprovider hpc-connect-tests/flux_*.py || exit 1
+
 echo " "
 echo " "
 echo " "
@@ -42,6 +46,8 @@ echo " "
 echo "------------------------Test 2----------------------"
 echo " "
 # Test 2
+# Without this, a run that fails before it starts is checked against Test 1's results.
+rm -rf .canary
 exit_code=0
 canary -d run --show-excluded-tests -w -b scheduler=flux -b spec=count:3,nodes:any ./examples || exit_code=$?
 python3 canary-src/.ci/assert_example_results.py || {
