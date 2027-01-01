@@ -5,6 +5,8 @@
 import os
 from pathlib import Path
 
+import pytest
+
 import hpc_connect
 
 
@@ -14,6 +16,30 @@ def test_backends_returns_backend_type_strings():
     assert "local" in names
     assert "slurm" in names
     assert all(isinstance(name, str) for name in names)
+
+
+@pytest.mark.parametrize("name", hpc_connect.backends())
+def test_backend_name_is_its_type(name):
+    assert hpc_connect.find_backend(name).type == name
+
+
+@pytest.mark.parametrize(
+    "alias,name",
+    [
+        ("shell", "local"),
+        ("flux.py", "flux"),
+        ("flux:py", "flux"),
+        ("flux:sh", "flux.sh"),
+        ("flux-shell", "flux.sh"),
+    ],
+)
+def test_backend_alias(alias, name):
+    assert hpc_connect.find_backend(alias) is hpc_connect.find_backend(name)
+
+
+def test_unknown_backend():
+    with pytest.raises(ValueError, match="nope: backend not registered"):
+        hpc_connect.get_backend("nope")
 
 
 def test_get_backend_type_match_uses_configured_overrides(tmpdir, clear_config_cache):

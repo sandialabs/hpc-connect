@@ -1,6 +1,5 @@
 # Install necessary dependencies
 set -x
-ASSERT_EXAMPLES=${ASSERT_EXAMPLES:-.ci/assert_example_results.py}
 echo " "
 echo "Setting up the pbs tests for branch $BRANCH_NAME"
 whoami
@@ -35,7 +34,8 @@ qmgr -c "set server acl_roots=root"
 # Install canary
 python3 -m venv canary
 source canary/bin/activate
-python3 -m pip install "canary-wm@git+https://git@github.com/sandialabs/canary"
+git clone --depth 1 https://github.com/sandialabs/canary canary-src
+python3 -m pip install ./canary-src
 python3 -m pip install --no-deps "hpc-connect@git+https://git@github.com/sandialabs/hpc-connect@$BRANCH_NAME"
 canary fetch examples
 
@@ -54,7 +54,7 @@ echo " "
 # Test 1
 exit_code=0
 canary -d run --show-excluded-tests -w -b scheduler=pbs ./examples || exit_code=$?
-python3 "$ASSERT_EXAMPLES" || {
+python3 canary-src/.ci/assert_example_results.py || {
   cat .canary/config || true
   cat .canary/cache/canary-hpc/*/*/resource_pool.json || true
   cat .canary/cache/canary-hpc/*/*/canary-out.txt || true
@@ -67,7 +67,7 @@ echo " "
 # Test 2
 exit_code=0
 canary -d run --show-excluded-tests -w -b scheduler=pbs -b spec=count:3 ./examples || exit_code=$?
-python3 "$ASSERT_EXAMPLES" || {
+python3 canary-src/.ci/assert_example_results.py || {
   cat .canary/config || true
   cat .canary/cache/canary-hpc/*/*/resource_pool.json || true
   cat .canary/cache/canary-hpc/*/*/canary-out.txt || true

@@ -4,13 +4,12 @@
 
 import logging
 import os
-from typing import Type
+from importlib.metadata import entry_points
 
 from .backend import Backend
 from .config import Config
 from .config import get_config
 from .futures import Future
-from .hookspec import hookimpl
 from .jobspec import JobSpec
 from .launch import HPCLauncher
 from .launch import LaunchAdapter
@@ -24,7 +23,6 @@ __all__ = [
     "get_config",
     "Future",
     "get_backend",
-    "hookimpl",
     "HPCLauncher",
     "LaunchAdapter",
     "HPCProcess",
@@ -32,6 +30,8 @@ __all__ = [
     "JobSpec",
     "SubmissionFailedError",
 ]
+
+BACKEND_GROUP = "hpc_connect.backends"
 
 if os.getenv("HPC_CONNECT_DEBUG", "no").lower() in ("yes", "true", "1", "on"):
     logging.getLogger("hpc_connect").setLevel(logging.DEBUG)
@@ -56,7 +56,6 @@ def get_backend(arg: str | None = None, **options: object) -> Backend:
     import copy
 
     from .config import get_config
-    from .pluginmanager import get_pluginmanager
     from .schemas import backend_schema
     from .util import collections
 
@@ -85,13 +84,7 @@ def get_backend(arg: str | None = None, **options: object) -> Backend:
     else:
         type = type_match or name
 
-    pm = get_pluginmanager()
-    backend_t: Type[Backend] | None
-    for backend_t in pm.hook.hpc_connect_backend():
-        if backend_t is not None and backend_t.matches(type):
-            break
-    else:
-        raise ValueError(f"{type}: backend not registered with hpc_connect")
+    backend_t = find_backend(type)
 
     # Make the config for the backend
     defaults = copy.deepcopy(backend_t.default_config())
@@ -110,8 +103,15 @@ def get_backend(arg: str | None = None, **options: object) -> Backend:
     return backend_t(cfg=backend_config)
 
 
-def backends() -> list[str]:
-    from .pluginmanager import get_pluginmanager
+def find_backend(name: str) -> type[Backend]:
+    """Return the first registered backend class whose ``matches`` accepts ``name``."""
+    for ep in entry_points(group=BACKEND_GROUP):
+        backend_t = ep.load()
+        if backend_t.matches(name):
+            return backend_t
+    raise ValueError(f"{name}: backend not registered with hpc_connect")
 
-    pm = get_pluginmanager()
-    return [b.type for b in pm.hook.hpc_connect_backend() if b is not None]
+
+def backends() -> list[str]:
+    """Return the types of the registered backends, sorted."""
+    return sorted(entry_points(group=BACKEND_GROUP).names)

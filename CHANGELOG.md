@@ -1,5 +1,27 @@
 # Changelog
 
+## 27.1.1
+
+### Breaking: backends are found through entry points, not pluggy
+
+Each backend class is named in the `hpc_connect.backends` entry-point group; the old
+`hpc_connect` group is no longer read.  `pluggy` is no longer a dependency.
+`hpc_connect.hookimpl`, the `hpc_connect_backend` hook and `hpc_connect.pluginmanager` are
+gone.  Backend names and aliases are unchanged.  Editable installs must be reinstalled.
+
+### Changed
+
+- When the `flux:py` backend is unavailable, the error says whether the Flux Python bindings
+  were not found or failed to import, and suggests `flux:sh`.
+
+### Fixed
+
+- Cancelling a job of the local (`shell`) backend kills the processes that are still running
+  5 seconds after SIGTERM.  `cancel()` waited until they ended by themselves.
+- Slurm: when `sinfo` fails, it is retried twice, 10 s apart, and each failure is logged with
+  its exit code and stderr. If every attempt fails, the `ValueError` includes them; before,
+  the error was only "Unable to determine system configuration from sinfo".
+
 ## 26.12.10
 
 ### Breaking: configuration is validated with JSON Schema, not the `schema` library

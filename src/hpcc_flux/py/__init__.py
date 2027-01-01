@@ -2,6 +2,7 @@
 #
 # SPDX-License-Identifier: MIT
 
+import sys
 from typing import Any
 
 import hpc_connect
@@ -13,16 +14,18 @@ try:
 
     FluxBackend = _FluxBackend
 
-except (ImportError, ModuleNotFoundError):
+except Exception as e:
+    # Looking up any backend may load this module, so a broken flux must not raise here.
+    if isinstance(e, ModuleNotFoundError) and e.name == "flux":
+        reason = f"the Flux Python bindings were not found by {sys.executable}"
+    else:
+        reason = (
+            f"the Flux Python bindings were found but could not be imported ({type(e).__name__}: {e})"
+        )
+    message = f"flux:py backend is not available: {reason}. Try the flux:sh backend instead."
 
     class BadFluxBackend(hpc_connect.Backend):
         type = "flux"
-
-        def __init__(self, *args, **kwargs):
-            raise RuntimeError(
-                "Flux backend was requested, but the 'flux' Python package "
-                "is not installed or not importable"
-            )
 
         @classmethod
         def matches(cls, arg: str) -> bool:
@@ -30,10 +33,7 @@ except (ImportError, ModuleNotFoundError):
 
         @classmethod
         def default_config(cls) -> dict[str, Any]:
-            raise RuntimeError(
-                "Flux backend was requested, but the 'flux' Python package "
-                "is not installed or not importable"
-            )
+            raise RuntimeError(message)
 
     FluxBackend = BadFluxBackend
 

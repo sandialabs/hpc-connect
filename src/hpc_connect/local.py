@@ -12,12 +12,10 @@ import time
 import weakref
 from typing import Any
 from typing import TextIO
-from typing import Type
 
 import psutil
 
 from .backend import Backend
-from .hookspec import hookimpl
 from .jobspec import JobSpec
 from .launch import HPCLauncher
 from .mpi import MPIExecAdapter
@@ -162,7 +160,7 @@ class Subprocess(HPCProcess):
         return rc
 
     def cancel(self) -> None:
-        """Kill a process tree (including grandchildren)"""
+        """Terminate the process tree, and kill what is still running after 5 seconds."""
         logger.warning(f"cancelling shell batch with pid {self.proc.pid}")
         try:
             parent = psutil.Process(self.proc.pid)
@@ -175,7 +173,7 @@ class Subprocess(HPCProcess):
                 p.terminate()
             except Exception:  # nosec B110
                 pass
-        _, alive = psutil.wait_procs(children)
+        _, alive = psutil.wait_procs(children, timeout=5.0)
         for p in alive:
             try:
                 p.kill()
@@ -189,8 +187,3 @@ def streamify(arg: str | None) -> TextIO | None:
     if dirname := os.path.dirname(arg):
         os.makedirs(dirname, exist_ok=True)
     return open(arg, mode="w")
-
-
-@hookimpl
-def hpc_connect_backend() -> Type[LocalBackend]:
-    return LocalBackend

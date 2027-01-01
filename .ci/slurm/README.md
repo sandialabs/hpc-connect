@@ -27,16 +27,15 @@ The `slurm` job in `.github/workflows/workflow.yml` does:
 docker pull ghcr.io/sandialabs/canary-slurm:latest
 docker run --rm \
   -v .../.ci/slurm/test.sh:/root/test.sh \
-  -v .../.ci/assert_example_results.py:/root/assert_example_results.py \
   -e BRANCH_NAME=$BRANCH_NAME \
-  -e ASSERT_EXAMPLES=/root/assert_example_results.py \
   ghcr.io/sandialabs/canary-slurm:latest \
   /bin/bash -c "./test.sh $BRANCH_NAME"
 ```
 
-`test.sh` creates a venv, `pip install`s `canary-wm` (the test runner) and
-`hpc-connect@git+...@$BRANCH_NAME` (the package under test), and runs the
-Slurm scheduler test.
+`test.sh` creates a venv, installs `canary-wm` (the test runner) from a clone of
+Canary and `hpc-connect@git+...@$BRANCH_NAME` (the package under test), and runs
+the Slurm scheduler test. The results are checked by the clone's own
+`.ci/assert_example_results.py`.
 
 ## Rebuilding and publishing the image
 
@@ -56,9 +55,7 @@ PUSH=1 ./rebuild.sh
 ```console
 podman run -it --rm \
   -v "$PWD/test.sh:/root/test.sh" \
-  -v "$PWD/../assert_example_results.py:/root/assert_example_results.py" \
   -e BRANCH_NAME=main \
-  -e ASSERT_EXAMPLES=/root/assert_example_results.py \
   ghcr.io/sandialabs/canary-slurm:latest \
   /bin/bash -c "./test.sh main"
 ```
