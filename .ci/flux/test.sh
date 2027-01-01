@@ -33,7 +33,7 @@ echo "------------------------Test 1----------------------"
 echo " "
 # Test 1
 exit_code=0
-canary -d run --show-excluded-tests -w -b scheduler=flux ./examples || exit_code=$?
+canary -d run --show-excluded-tests -w -b scheduler=flux:py ./examples || exit_code=$?
 python3 canary-src/.ci/assert_example_results.py || {
   cat .canary/cache/canary-hpc/batches/*/resource_pool.json || true
   cat .canary/cache/canary-hpc/batches/*/canary-out.txt || true
@@ -49,7 +49,7 @@ echo " "
 # Without this, a run that fails before it starts is checked against Test 1's results.
 rm -rf .canary
 exit_code=0
-canary -d run --show-excluded-tests -w -b scheduler=flux -b spec=count:3,nodes:any ./examples || exit_code=$?
+canary -d run --show-excluded-tests -w -b scheduler=flux:sh -b spec=count:3,nodes:any ./examples || exit_code=$?
 python3 canary-src/.ci/assert_example_results.py || {
   cat .canary/cache/canary-hpc/batches/*/resource_pool.json || true
   cat .canary/cache/canary-hpc/batches/*/canary-out.txt || true
