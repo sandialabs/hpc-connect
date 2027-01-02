@@ -7,6 +7,7 @@ import math
 import multiprocessing
 import multiprocessing.synchronize
 import os
+import shlex
 import shutil
 import time
 from typing import Any
@@ -88,6 +89,8 @@ class FluxAdapter:
         return FluxProcess(spec.name, future=fut, handle=self.backend.handle)
 
     def prepare(self, spec: hpc_connect.JobSpec, exclusive: bool = False) -> flux.job.Jobspec:
+        if spec.submit_args:
+            logger.warning("flux:py ignores %s: use flux:sh", shlex.join(spec.submit_args))
         duration = int(spec.time_limit + 60)
         sh = shutil.which("sh")
         script_name = spec.resolved_script_name()
@@ -105,8 +108,6 @@ class FluxAdapter:
                 fh.write(f"#flux: --output={spec.output}\n")
             if spec.error:
                 fh.write(f"#flux: --error={spec.error}\n")
-            for arg in spec.submit_args:
-                fh.write(f"#flux: {arg}\n")
             fh.write(spec.script_body())
         set_executable(script)
         kwds: dict[str, Any] = {"command": [str(script)], "exclusive": exclusive}

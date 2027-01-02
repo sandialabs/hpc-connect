@@ -70,3 +70,8 @@ def test_percent_signs_are_kept(adapter, tmp_path):
     text = Path(adapter.prepare(spec).commands[0]).read_text()
     assert "date +%Y-%s\n" in text
     assert "#flux: --nodes=1\n" in text
+
+
+def test_dependencies(adapter, tmp_path):
+    text = _write_script(adapter, tmp_path, exclusive=False, dependencies=["f1", "f2"])
+    assert "#flux: --dependency=afterany:f1\n#flux: --dependency=afterany:f2\n" in text

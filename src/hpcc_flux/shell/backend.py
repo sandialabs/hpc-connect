@@ -89,6 +89,8 @@ class FluxAdapter:
             s.write(f"#flux: --output={spec.output}\n")
         if spec.error:
             s.write(f"#flux: --error={spec.error}\n")
+        for jobid in spec.dependencies:
+            s.write(f"#flux: --dependency=afterany:{jobid}\n")
         for arg in spec.submit_args:
             s.write(f"#flux: {arg}\n")
         s.write(spec.script_body())

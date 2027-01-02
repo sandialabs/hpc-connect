@@ -32,7 +32,9 @@ class FluxProcess(hpc_connect.HPCProcess):
         if flux is None:
             raise ValueError("flux not found on PATH")
         args = [flux, "batch", "--job-name", job_name, script]
-        proc = subprocess.run(args, check=True, encoding="utf-8", capture_output=True)
+        proc = subprocess.run(args, encoding="utf-8", capture_output=True)
+        if proc.returncode != 0:
+            raise hpc_connect.SubmissionFailedError(proc.stderr.strip())
         self.submitted = time.time()
         with open(os.path.join(self.script_dir, "submit.meta.json"), "w") as fh:
             date = datetime.datetime.now().strftime("%c")
@@ -66,7 +68,7 @@ class FluxProcess(hpc_connect.HPCProcess):
         if cp.returncode != 0:
             raise RuntimeError(f"flux job {self.jobid} not found")
         info = json.loads(cp.stdout)
-        if info["state"] == "RUN" and self.started <= 0.0:
+        if (info["state"] == "RUN" or info.get("t_run")) and self.started <= 0.0:
             self.started = time.time()
         if info["state"] in ("DEPEND", "PRIORITY", "SCHED", "RUN", "CLEANUP"):
             return None

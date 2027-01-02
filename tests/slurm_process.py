@@ -9,6 +9,7 @@ import os
 
 import pytest
 
+import hpc_connect
 import hpcc_slurm.process as slurm_proc
 from hpcc_slurm.process import Job
 from hpcc_slurm.process import _parse_slurm_exitcode
@@ -292,26 +293,39 @@ def test_slurm_process_cancel(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize(
-    "state,exitcode,returncode",
+    "state,exitcode,returncode,elapsed,started",
     [
-        ("COMPLETED", "0:0", 0),
-        ("FAILED", "3:0", 3),
-        ("OUT_OF_MEMORY", "0:125", 125),
-        ("TIMEOUT", "0:0", 1),
-        ("CANCELLED by 1000", "0:0", 1),
-        ("NODE_FAIL", "0:0", 1),
-        ("FAILED", "bad", 1),
-        ("PENDING", "0:0", None),
-        ("SUSPENDED", "0:0", None),
-        ("REQUEUED", "0:0", None),
+        ("COMPLETED", "0:0", 0, "00:00:09", True),
+        ("FAILED", "3:0", 3, "00:00:09", True),
+        ("OUT_OF_MEMORY", "0:125", 125, "00:00:09", True),
+        ("COMPLETED", "0:0", 0, "00:00:00", True),
+        ("TIMEOUT", "0:0", 1, "00:00:09", True),
+        ("CANCELLED by 1000", "0:0", 1, "00:00:00", False),
+        ("NODE_FAIL", "0:0", 1, "00:00:09", True),
+        ("FAILED", "bad", 1, "00:00:09", True),
+        ("PENDING", "0:0", None, "00:00:00", False),
+        ("SUSPENDED", "0:0", None, "00:00:09", True),
+        ("REQUEUED", "0:0", None, "00:00:00", False),
     ],
 )
-def test_slurm_process_poll_states(tmp_path, monkeypatch, state, exitcode, returncode):
+def test_slurm_process_poll_states(
+    tmp_path, monkeypatch, state, exitcode, returncode, elapsed, started
+):
     script = tmp_path / "job.sh"
     script.write_text("#!/bin/sh\n")
     monkeypatch.setattr(slurm_proc, "sbatch", lambda script: "77")
     proc = slurm_proc.SlurmProcess(str(script))
     rc, signal = _parse_slurm_exitcode(exitcode)
-    row = {"jobid": "77", "state": state, "returncode": rc, "signal": signal}
+    row = {"jobid": "77", "state": state, "returncode": rc, "signal": signal, "elapsed": elapsed}
     monkeypatch.setattr(slurm_proc, "sacct", lambda jobid, clusters=None: [row])
     assert proc.poll() == returncode
+    assert (proc.started > 0) is started
+
+
+def test_sbatch_error_is_reported(tmp_path, monkeypatch):
+    sbatch_exe = tmp_path / "sbatch"
+    sbatch_exe.write_text("#!/bin/sh\necho 'sbatch: error: Invalid account' >&2\nexit 1\n")
+    sbatch_exe.chmod(0o755)
+    monkeypatch.setenv("PATH", str(tmp_path), prepend=os.pathsep)
+    with pytest.raises(hpc_connect.SubmissionFailedError, match="Invalid account"):
+        sbatch("job.sh")

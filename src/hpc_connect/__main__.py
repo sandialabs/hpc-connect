@@ -11,7 +11,7 @@ def main(argv: list[str] | None = None) -> int:
     logger = logging.getLogger("hpc_connect")
     if not logger.handlers:
         sh = logging.StreamHandler(sys.stderr)
-        fmt = logging.Formatter("%(levename)s: %(module)s::%(funcName)s: %(message)s")
+        fmt = logging.Formatter("%(levelname)s: %(module)s::%(funcName)s: %(message)s")
         sh.setFormatter(fmt)
         sh.setLevel(logging.INFO)
         logger.addHandler(sh)

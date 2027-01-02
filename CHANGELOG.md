@@ -36,6 +36,21 @@ gone.  Backend names and aliases are unchanged.  Editable installs must be reins
 
 ### Fixed
 
+- `hpc-launch` takes `-h` and `--dryrun` only where its own options go.  `mpirun` options such as
+  `-host` and `-hostfile` showed its help, and a program's own `-h` or `--dryrun` did not reach it.
+- `srun` with several programs: arguments with spaces are kept together, and each launch has its
+  own configuration file, in the temporary directory.  An option for only one of the programs is
+  an error, as `srun` has no such options.
+- Slurm, `flux.sh`: a rejected submission raises `SubmissionFailedError` with the scheduler's
+  message.  It was a `CalledProcessError` without it.
+- PBS: the `SubmissionFailedError` for a rejected submission has the output of `qsub`.
+- The start callback is called for a job that starts and ends between two polls.
+- `flux.sh`: `JobSpec.dependencies` are passed to Flux.
+- `flux:py`: a warning says that `JobSpec.submit_args` are ignored.
+- `hpcc` without a command shows its help instead of failing, and its log messages no longer
+  cause a formatting error.
+- `time_in_seconds("10:30")` is 630.  It was nearly 0.  `HH:MM:SS` durations no longer print a
+  number to stdout.
 - `JobSpec.env` values reach the job as they are.  Quotes, `$` and backticks in them were
   expanded or run by the shell.
 - Slurm, `flux.sh`: a `%` in a command, a value or a file name, such as `--output=%j.out`, no

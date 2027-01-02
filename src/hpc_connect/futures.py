@@ -84,11 +84,11 @@ class Future:
         consecutive_errors = 0
         while True:
             try:
+                rc = self.proc.poll()
                 if self.proc.started > 0.0:
                     self._exec_callbacks("start")
                 if self.proc.jobid != "unset":
                     self._exec_callbacks("jobid")
-                rc = self.proc.poll()
             except Exception:
                 # Keep the monitor thread alive across transient query errors.
                 consecutive_errors += 1
