@@ -36,6 +36,17 @@ gone.  Backend names and aliases are unchanged.  Editable installs must be reins
 
 ### Fixed
 
+- `JobSpec.env` values reach the job as they are.  Quotes, `$` and backticks in them were
+  expanded or run by the shell.
+- Slurm, `flux.sh`: a `%` in a command, a value or a file name, such as `--output=%j.out`, no
+  longer breaks the job script.
+- A `JobSpec` without `nodes` gets as many as its CPUs and GPUs need.
+- Slurm: GPUs are counted correctly on nodes that have other GRES, or more than one GPU model.
+- `is_homogeneous()` is true for groups of identical nodes, even if the groups differ in size.
+- Clusters with different kinds of nodes: a job with its nodes, CPUs and GPUs set can be
+  submitted, and a launch without placeholders works.  On PBS, an exclusive job still cannot.
+- Launch: only `%(np)d`, `%(ranks)d`, `%(nodes)d` and `%(ranks_per_node)d` are replaced in
+  arguments.  Previously other uses of `%`, such as `--format=%s` or `%%`, were changed too.
 - PBS: `cancel()` runs `qdel`.  Previously it only marked the job as cancelled,
   and the job kept running.
 - PBS: a finished job reports its exit status, from `qstat -x`.  Previously it was always

@@ -31,26 +31,17 @@ class MPIExecAdapter(LaunchAdapter):
         return self._join_spmd(exec, specs[0])
 
     def _join_spmd(self, exec: str, spec: LaunchSpec) -> list[str]:
-        argv = [exec]
-        view = self.backend.resource_view(ranks=spec.processes)
-        for opt in self.default_args:
-            argv.append(self.expand_one(opt, **view))
-        for opt in spec.args:
-            argv.append(self.expand_one(opt, **view))
-        return argv
+        return [
+            exec,
+            *self.expand(self.default_args, spec.processes),
+            *self.expand(spec.args, spec.processes),
+        ]
 
     def _join_mpmd(self, exec: str, specs: list["LaunchSpec"]) -> list[str]:
-        argv = [exec]
         np = sum(spec.processes for spec in specs if spec.processes)
-        view = self.backend.resource_view(ranks=np)
-        for opt in self.default_args:
-            argv.append(self.expand_one(opt, **view))
-
-        for spec in specs:
-            view = self.backend.resource_view(ranks=spec.processes or 1)
-            for opt in spec.args:
-                argv.append(self.expand_one(opt, **view))
-            argv.append(":")
-        if argv[-1] == ":":
-            argv.pop()
+        argv = [exec, *self.expand(self.default_args, np)]
+        for i, spec in enumerate(specs):
+            if i > 0:
+                argv.append(":")
+            argv.extend(self.expand(spec.args, spec.processes or 1))
         return argv

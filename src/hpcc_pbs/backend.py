@@ -70,31 +70,26 @@ class QsubAdapter(SubmissionAdapter):
         An exclusive job requests every CPU the node exposes; otherwise the job's
         ``cpus`` are spread over its nodes (``None`` means all of them).
         """
-        per_node = self.backend.uniform_per_node("cpu")
         if exclusive or spec.cpus is None:
-            return per_node
+            return self.backend.uniform_per_node("cpu")
         return max(1, math.ceil(spec.cpus / (spec.nodes or 1)))
 
     def gpus_per_node(self, spec: hpc_connect.JobSpec, exclusive: bool) -> int:
         """Number of GPUs to request on each node of the allocation.
 
         An exclusive job that requests any GPUs at all gets every GPU the node
-        exposes; otherwise the job's ``gpus`` are spread over its nodes.  Returns 0
+        exposes; otherwise the job's ``gpus`` are spread over its nodes.
+        ``None`` means all of the node's GPUs.  Returns 0
         when the node has no GPUs or the job requested none, in which case no
         ``:gpus=`` resource is added to the ``-l nodes`` line (keeps CPU-only PBS
         targets unchanged).
         """
-        per_node = self.backend.count_per_node("gpu", default=0)
-        if per_node <= 0:
+        if spec.gpus is not None and spec.gpus <= 0:
             return 0
-        # gpus is None => request unknown; assume all of the node's GPUs.
-        # gpus == 0 => explicitly no GPUs.
-        if spec.gpus is None:
-            return per_node
-        if spec.gpus <= 0:
+        if spec.gpus is None or exclusive:
+            return self.backend.count_per_node("gpu", default=0)
+        if self.backend.max_per_node("gpu") == 0:
             return 0
-        if exclusive:
-            return per_node
         return math.ceil(spec.gpus / (spec.nodes or 1))
 
     def prepare(self, spec: hpc_connect.JobSpec, exclusive: bool = False) -> hpc_connect.JobSpec:
@@ -102,6 +97,9 @@ class QsubAdapter(SubmissionAdapter):
         script_name = spec.resolved_script_name()
         script = spec.workspace / script_name
         script.parent.mkdir(exist_ok=True)
+        spec = spec.with_updates(
+            nodes=spec.nodes or self.backend.nodes_required(cpu=spec.cpus or 1, gpu=spec.gpus or 0)
+        )
         cpus_per_node = self.cpus_per_node(spec, exclusive=exclusive)
         gpus_per_node = self.gpus_per_node(spec, exclusive=exclusive)
         resource_line = f"nodes={spec.nodes}:ppn={cpus_per_node}"
@@ -122,13 +120,7 @@ class QsubAdapter(SubmissionAdapter):
                     fh.write(f"#PBS -e {spec.error}\n")
             for arg in spec.submit_args:
                 fh.write(f"#PBS {arg}\n")
-            for var, val in spec.env.items():
-                if val is None:
-                    fh.write(f"unset {var}\n")
-                else:
-                    fh.write(f'export {var}="{val}"\n')
-            for command in spec.commands:
-                fh.write(f"{command}\n")
+            fh.write(spec.script_body())
         set_executable(script)
         return spec.with_updates(commands=[str(script)], script_name=script_name)
 

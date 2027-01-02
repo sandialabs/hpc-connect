@@ -96,7 +96,7 @@ class FluxAdapter:
         alloc = self.get_alloc_settings(spec.cpus, spec.gpus, spec.nodes)
         with open(script, "w") as fh:
             fh.write(f"#!{sh}\n")
-            fh.write(f"#flux: --nodes={spec.nodes}\n")
+            fh.write(f"#flux: --nodes={alloc['num_nodes']}\n")
             fh.write(f"#flux: --nslots={alloc['num_slots']}\n")
             fh.write(f"#flux: --cores-per-slot={alloc['cores_per_slot']}\n")
             fh.write(f"#flux: --gpus-per-slot={alloc['gpus_per_slot']}\n")
@@ -107,13 +107,7 @@ class FluxAdapter:
                 fh.write(f"#flux: --error={spec.error}\n")
             for arg in spec.submit_args:
                 fh.write(f"#flux: {arg}\n")
-            for var, val in spec.env.items():
-                if val is None:
-                    fh.write(f"unset {var}\n")
-                else:
-                    fh.write(f'export {var}="{val}"\n')
-            for command in spec.commands:
-                fh.write(f"{command}\n")
+            fh.write(spec.script_body())
         set_executable(script)
         kwds: dict[str, Any] = {"command": [str(script)], "exclusive": exclusive}
         kwds.update(alloc)
@@ -188,9 +182,6 @@ class FluxRunAdapter(LaunchAdapter):
 
     def _join_spmd(self, spec: LaunchSpec) -> list[str]:
         argv = self.executable()
-        view = self.backend.resource_view(ranks=spec.processes)
-        for opt in self.default_args:
-            argv.append(self.expand_one(opt, **view))
-        for opt in spec.args:
-            argv.append(self.expand_one(opt, **view))
+        argv.extend(self.expand(self.default_args, spec.processes))
+        argv.extend(self.expand(spec.args, spec.processes))
         return argv

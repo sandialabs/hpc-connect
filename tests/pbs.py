@@ -38,7 +38,7 @@ def test_basic(tmpdir):
         assert "#PBS -l walltime=00:00:01" in text
         assert "#PBS -o my-out.txt" in text
         assert "#PBS -e my-err.txt" in text
-        assert 'export MY_VAR="SPAM"' in text
+        assert "export MY_VAR=SPAM" in text
         assert "ls" in text
     finally:
         os.chdir(cwd)
@@ -87,13 +87,9 @@ def test_script_name_is_sanitized(tmpdir):
 
 
 def _patch_gpu_count(monkeypatch, gpus_per_node, cpus_per_node=8):
-    monkeypatch.setattr(
-        hpcc_pbs.backend.PBSBackend,
-        "count_per_node",
-        lambda self, rtype, default=None: (
-            gpus_per_node if rtype in ("gpu", "gpus") else cpus_per_node
-        ),
-    )
+    resources = [{"type": "cpu", "count": cpus_per_node}, {"type": "gpu", "count": gpus_per_node}]
+    nodes = [{"type": "node", "count": 2, "resources": resources}]
+    monkeypatch.setattr(hpcc_pbs.backend.PBSBackend, "resource_specs", nodes)
 
 
 def test_gpu_node_requests_gpus_on_resource_line(tmpdir, monkeypatch):

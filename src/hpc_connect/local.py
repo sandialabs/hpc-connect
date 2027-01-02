@@ -85,13 +85,7 @@ class SubprocessAdapter(SubmissionAdapter):
             fh.write(f"#!{sh}\n")
             for arg in spec.submit_args:
                 fh.write(f"#BASH {arg}\n")
-            for var, val in spec.env.items():
-                if val is None:
-                    fh.write(f"unset {var}\n")
-                else:
-                    fh.write(f'export {var}="{val}"\n')
-            for command in spec.commands:
-                fh.write(f"{command}\n")
+            fh.write(spec.script_body())
         set_executable(script)
         return spec.with_updates(commands=[str(script)], script_name=script_name)
 

@@ -3,10 +3,9 @@ from types import SimpleNamespace
 
 import pytest
 
+from hpc_connect.topology import Topology
 from hpcc_slurm.discover import read_sinfo
 from hpcc_slurm.discover import safe_loads
-from hpcc_slurm.discover import strip_gres_suffix
-from hpcc_slurm.discover import strip_gres_suffixes
 
 
 def test_read_sinfo_parses_first_data_line(monkeypatch):
@@ -158,7 +157,8 @@ def test_read_sinfo_allow_hyperthreading_falls_back_when_factors_missing(monkeyp
         ("112", 112),
         ("32+", 32),
         ("gpu:h100:4", "gpu:h100:4"),
-        ("gpu:a40:1(S:0-1)", "gpu:a40:1"),
+        ("gpu:a40:1(S:0-1,3-5)", "gpu:a40:1"),
+        ("gpu:a40:1(S:0-1),nic:mlx5:1(S:0)", "gpu:a40:1,nic:mlx5:1"),
     ],
 )
 def test_safe_loads(token, expected):
@@ -166,30 +166,14 @@ def test_safe_loads(token, expected):
 
 
 @pytest.mark.parametrize(
-    "gres_field,expected",
+    "gres,gpus",
     [
-        ("gpu:a40:1(S:0-1),nic:mlx5:1(S:0)", "gpu:a40:1,nic:mlx5:1"),
-        ("gpu:h100:4, nic:mlx5:2(S:0)", "gpu:h100:4,nic:mlx5:2"),
+        ("gpu:a100:4,nvme:1", 4),
+        ("nvme:2,gpu:4", 4),
+        ("gpu:a100:4(S:0,2)", 4),
+        ("gpu:a100:4(S:0-1),gpu:t4:2(S:0)", 6),
     ],
 )
-def test_strip_gres_suffixes(gres_field, expected):
-    assert strip_gres_suffixes(gres_field) == expected
-
-
-@pytest.mark.parametrize(
-    "gres,expected",
-    [
-        ("gpu:a40:1(S:0-1)", "gpu:a40:1"),
-        ("gpu:a40:1(S:0-1,3-5)", "gpu:a40:1"),
-        ("nic:mlx5:1(S:0)", "nic:mlx5:1"),
-        ("mem:128G(S:0-3)", "mem:128G"),
-        ("fpga:2(S:0-1)", "fpga:2"),
-    ],
-)
-def test_strip_gres_suffix_affinity(gres, expected):
-    assert strip_gres_suffix(gres) == expected
-
-
-@pytest.mark.parametrize("gres", ["gpu:h100:4", "nic:mlx5:2", "mem:64G"])
-def test_strip_gres_suffix_no_affinity(gres):
-    assert strip_gres_suffix(gres) == gres
+def test_gpus_are_counted_among_other_gres(monkeypatch, gres, gpus):
+    _mock_sinfo(monkeypatch, f"2 64 1 128 16 {gres}\n")
+    assert Topology.from_resource_specs(read_sinfo()).uniform_per_node("gpu") == gpus

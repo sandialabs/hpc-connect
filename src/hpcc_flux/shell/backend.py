@@ -76,38 +76,24 @@ class FluxAdapter:
         alloc = self.get_alloc_settings(spec.cpus, spec.gpus, spec.nodes)
         s = io.StringIO()
         s.write(f"#!{sh}\n")
-        s.write("#flux: --nodes=%(nodes)d\n")
-        s.write("#flux: --nslots=%(num_slots)d\n")
-        s.write("#flux: --cores-per-slot=%(cores_per_slot)d\n")
+        s.write(f"#flux: --nodes={alloc['num_nodes']}\n")
+        s.write(f"#flux: --nslots={alloc['num_slots']}\n")
+        s.write(f"#flux: --cores-per-slot={alloc['cores_per_slot']}\n")
         if exclusive:
             # Whole nodes, with all their GPUs.
             s.write("#flux: --exclusive\n")
         elif alloc["gpus_per_slot"] > 0:
-            s.write("#flux: --gpus-per-slot=%(gpus_per_slot)d\n")
-        s.write("#flux: --time-limit=%(time_limit)ds\n")
+            s.write(f"#flux: --gpus-per-slot={alloc['gpus_per_slot']}\n")
+        s.write(f"#flux: --time-limit={duration}s\n")
         if spec.output:
             s.write(f"#flux: --output={spec.output}\n")
         if spec.error:
             s.write(f"#flux: --error={spec.error}\n")
         for arg in spec.submit_args:
             s.write(f"#flux: {arg}\n")
-        for var, val in spec.env.items():
-            if val is None:
-                s.write(f"unset {var}\n")
-            else:
-                s.write(f'export {var}="{val}"\n')
-        for command in spec.commands:
-            s.write(f"{command}\n")
-        kwds = {
-            "nodes": spec.nodes,
-            "job_name": spec.name,
-            "time_limit": duration,
-            "cpus_per_node": self.backend.uniform_per_node("cpu"),
-            "gpus_per_node": self.backend.uniform_per_node("gpu"),
-            **alloc,
-        }
+        s.write(spec.script_body())
         with open(script, "w") as fh:
-            fh.write(s.getvalue() % kwds)
+            fh.write(s.getvalue())
         set_executable(script)
         return spec.with_updates(commands=[str(script)], script_name=script_name)
 
@@ -159,9 +145,6 @@ class FluxRunAdapter(LaunchAdapter):
 
     def _join_spmd(self, spec: LaunchSpec) -> list[str]:
         argv = self.executable()
-        view = self.backend.resource_view(ranks=spec.processes)
-        for opt in self.default_args:
-            argv.append(self.expand_one(opt, **view))
-        for opt in spec.args:
-            argv.append(self.expand_one(opt, **view))
+        argv.extend(self.expand(self.default_args, spec.processes))
+        argv.extend(self.expand(spec.args, spec.processes))
         return argv

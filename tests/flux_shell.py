@@ -63,3 +63,10 @@ def test_error_file_is_the_specs_error(adapter, tmp_path):
     )
     assert "#flux: --output=out.txt\n" in text
     assert "#flux: --error=err.txt\n" in text
+
+
+def test_percent_signs_are_kept(adapter, tmp_path):
+    spec = hpc_connect.JobSpec("j", ["date +%Y-%s"], workspace=tmp_path)
+    text = Path(adapter.prepare(spec).commands[0]).read_text()
+    assert "date +%Y-%s\n" in text
+    assert "#flux: --nodes=1\n" in text

@@ -25,11 +25,8 @@ class SrunAdapter(LaunchAdapter):
 
     def _join_spmd(self, exec: str, spec: LaunchSpec) -> list[str]:
         argv = [exec]
-        view = self.backend.resource_view(ranks=spec.processes)
-        for opt in self.default_args:
-            argv.append(self.expand_one(opt, **view))
-        for opt in spec.args:
-            argv.append(self.expand_one(opt, **view))
+        argv.extend(self.expand(self.default_args, spec.processes))
+        argv.extend(self.expand(spec.args, spec.processes))
         return argv
 
     def _join_mpmd(self, exec: str, specs: list["LaunchSpec"]) -> list[str]:
@@ -46,8 +43,7 @@ class SrunAdapter(LaunchAdapter):
                 np += 1
             launch_opts, program_opts = spec.partition()
             fp.write(ranks)
-            view = self.backend.resource_view(ranks=p)
-            iter_opts = iter(launch_opts)
+            iter_opts = iter(self.expand(launch_opts, p))
             for opt in iter_opts:
                 if opt == "-n":
                     next(iter_opts)
@@ -56,16 +52,11 @@ class SrunAdapter(LaunchAdapter):
                 elif opt.startswith(("-n=", "-np=")):
                     continue
                 else:
-                    fp.write(f" {self.expand_one(opt, **view)}")
-            for opt in program_opts:
-                fp.write(f" {self.expand_one(opt, **view)}")
+                    fp.write(f" {opt}")
+            for opt in self.expand(program_opts, p):
+                fp.write(f" {opt}")
             fp.write("\n")
         file = "launch-multi-prog.conf"
         with open(file, "w") as fh:
             fh.write(fp.getvalue())
-        cmd = [exec]
-        view = self.backend.resource_view(ranks=np)
-        for opt in self.default_args:
-            cmd.append(self.expand_one(opt, **view))
-        cmd.extend([f"-n{np}", "--multi-prog", file])
-        return cmd
+        return [exec, *self.expand(self.default_args, np), f"-n{np}", "--multi-prog", file]
