@@ -6,6 +6,7 @@
 
 import json
 import os
+import subprocess
 
 import pytest
 
@@ -32,8 +33,6 @@ def test_pbs_process_submit(tmp_path):
 
 def test_pbs_process_submit_bad_output_raises(tmp_path, monkeypatch):
     """If qsub output is not a single token, raise SubmissionFailedError."""
-    import subprocess
-
     script = tmp_path / "job.sh"
     script.write_text("#!/bin/bash\necho hi\n")
 
@@ -64,8 +63,6 @@ def _make_proc(tmp_path, monkeypatch):
 
 def test_pbs_process_poll_running(tmp_path, monkeypatch):
     """qstat output contains our jobid → job still running → None returned."""
-    import subprocess
-
     proc = _make_proc(tmp_path, monkeypatch)
     jobid = proc.jobid  # "123abc" from mock qsub
 
@@ -83,25 +80,40 @@ def test_pbs_process_poll_running(tmp_path, monkeypatch):
     assert result is None
 
 
-def test_pbs_process_poll_completed(tmp_path, monkeypatch):
-    """qstat output does NOT contain our jobid → job finished → returncode 0."""
-    import subprocess
-
+def test_pbs_process_queued_job_has_not_started(tmp_path, monkeypatch):
     proc = _make_proc(tmp_path, monkeypatch)
+    for state, started in (("Q", False), ("R", True)):
+        line = f"{proc.jobid}  testjob  user  0 {state} serial\n"
+        monkeypatch.setattr(subprocess, "check_output", lambda args, **kwargs: line)
+        assert proc.poll() is None
+        assert (proc.started > 0) is started
 
-    def mock_check_output(args, **kwargs):
-        return ""  # empty — job not in qstat → completed
 
-    monkeypatch.setattr(subprocess, "check_output", mock_check_output)
-    result = proc.poll()
-    assert result == 0
-    assert proc.returncode == 0
+@pytest.mark.parametrize(
+    "stdout,returncode",
+    [
+        ("Job Id: 123abc\n    job_state = F\n    Exit_status = 0\n", 0),
+        ("Job Id: 123abc\n    job_state = F\n    Exit_status = 3\n", 3),
+        ("Job Id: 123abc\n    job_state = F\n    Exit_status = -1\n", -1),
+        ("", 1),
+    ],
+)
+def test_pbs_process_exit_status_of_a_finished_job(tmp_path, monkeypatch, stdout, returncode):
+    proc = _make_proc(tmp_path, monkeypatch)
+    calls = []
+
+    def run(args, **kwargs):
+        calls.append(args[1:])
+        return subprocess.CompletedProcess(args, 0, stdout=stdout, stderr="")
+
+    monkeypatch.setattr(subprocess, "check_output", lambda args, **kwargs: "")
+    monkeypatch.setattr(subprocess, "run", run)
+    assert proc.poll() == returncode
+    assert calls == [["-x", "-f", "123abc"]]
 
 
 def test_pbs_process_poll_truncated_jobid(tmp_path, monkeypatch):
     """qstat may truncate long jobids with a trailing '*'."""
-    import subprocess
-
     proc = _make_proc(tmp_path, monkeypatch)
     # Mock a truncated match: jobid is "123abc", qstat shows "123a*"
     qstat_output = (
@@ -124,8 +136,14 @@ def test_pbs_process_poll_truncated_jobid(tmp_path, monkeypatch):
 
 
 def test_pbs_process_cancel(tmp_path, monkeypatch):
-
     proc = _make_proc(tmp_path, monkeypatch)
-    # cancel calls qdel (mock is on PATH); check returncode is set to 1
+    calls = []
+
+    def run(args, **kwargs):
+        calls.append([os.path.basename(args[0]), *args[1:]])
+        return subprocess.CompletedProcess(args, 0, stdout="", stderr="")
+
+    monkeypatch.setattr(subprocess, "run", run)
     proc.cancel()
+    assert calls == [["qdel", "123abc"]]
     assert proc.returncode == 1

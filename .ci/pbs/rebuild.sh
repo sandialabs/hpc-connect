@@ -18,6 +18,7 @@ fi
 
 podman run --rm --user root -h pbs \
   -v "$SCRIPT_DIR/test.sh:/tmp/testing/test.sh" \
+  -v "$SCRIPT_DIR/../check_job_status.py:/tmp/testing/check_job_status.py" \
   -e BRANCH_NAME="$BRANCH_NAME" \
   -e PBS_START_MOM=1 \
   "$IMAGE" /tmp/testing/test.sh

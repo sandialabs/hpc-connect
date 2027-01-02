@@ -19,6 +19,9 @@ canary fetch examples
 python3 -m pip install pytest
 python3 -m pytest -p no:cacheprovider hpc-connect-tests/flux_*.py || exit 1
 
+python3 check_job_status.py flux:py || exit 1
+python3 check_job_status.py flux:sh || exit 1
+
 # canary flux run reaches its allocation at `flux uri --remote`, an ssh:// URI, by running
 # `$FLUX_SSH HOST COMMAND...`.  This instance's brokers all run here.
 printf '#!/bin/sh\nshift\nexec "$@"\n' > "$HOME/flux-ssh"

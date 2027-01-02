@@ -20,6 +20,7 @@ from .jobspec import JobSpec
 from .launch import HPCLauncher
 from .mpi import MPIExecAdapter
 from .process import HPCProcess
+from .process import terminate_tree
 from .submit import HPCSubmissionManager
 from .submit import SubmissionAdapter
 from .util import set_executable
@@ -142,23 +143,7 @@ class Subprocess(HPCProcess):
     def cancel(self) -> None:
         """Terminate the process tree, and kill what is still running after 5 seconds."""
         logger.warning(f"cancelling shell batch with pid {self.proc.pid}")
-        try:
-            parent = psutil.Process(self.proc.pid)
-        except psutil.NoSuchProcess:
-            return
-        children = parent.children(recursive=True)
-        children.append(parent)
-        for p in children:
-            try:
-                p.terminate()
-            except Exception:  # nosec B110
-                pass
-        _, alive = psutil.wait_procs(children, timeout=5.0)
-        for p in alive:
-            try:
-                p.kill()
-            except Exception:  # nosec B110
-                pass
+        terminate_tree(self.proc)
 
 
 def streamify(arg: str | None) -> TextIO | None:

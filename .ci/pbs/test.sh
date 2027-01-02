@@ -30,6 +30,8 @@ conda activate canary
 qmgr -c "create node pbs" || true
 qmgr -c "set node pbs queue=workq" || true
 qmgr -c "set server acl_roots=root"
+# PBS keeps the exit status of finished jobs only with job history enabled
+qmgr -c "set server job_history_enable=true"
 
 # Install canary
 python3 -m venv canary
@@ -38,6 +40,8 @@ git clone --depth 1 https://github.com/sandialabs/canary canary-src
 python3 -m pip install ./canary-src
 python3 -m pip install --no-deps "hpc-connect@git+https://git@github.com/sandialabs/hpc-connect@$BRANCH_NAME"
 canary fetch examples
+
+python3 /tmp/testing/check_job_status.py pbs || exit 1
 
 echo " "
 echo " "

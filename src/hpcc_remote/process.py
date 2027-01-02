@@ -10,9 +10,8 @@ import time
 import weakref
 from typing import TextIO
 
-import psutil
-
 import hpc_connect
+from hpc_connect.process import terminate_tree
 
 logger = logging.getLogger("hpc_connect.remote.process")
 
@@ -61,22 +60,6 @@ class RemoteSubprocess(hpc_connect.HPCProcess):
         return self.proc.poll()
 
     def cancel(self) -> None:
-        """Kill a process tree (including grandchildren)"""
+        """End the local ssh client.  The job on the remote host may keep running."""
         logger.warning(f"cancelling shell batch with pid {self.proc.pid}")
-        try:
-            parent = psutil.Process(self.proc.pid)
-        except psutil.NoSuchProcess:
-            return
-        children = parent.children(recursive=True)
-        children.append(parent)
-        for p in children:
-            try:
-                p.terminate()
-            except Exception:  # nosec B110
-                pass
-        _, alive = psutil.wait_procs(children)
-        for p in alive:
-            try:
-                p.kill()
-            except Exception:  # nosec B110
-                pass
+        terminate_tree(self.proc)

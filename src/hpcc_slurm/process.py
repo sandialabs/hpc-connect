@@ -18,6 +18,8 @@ import hpc_connect
 
 logger = logging.getLogger("hpc_connect.slurm.submit")
 
+ACTIVE_STATES = {"PENDING", "RUNNING", "REQUEUED", "RESIZING", "SUSPENDED"}
+
 
 class SlurmProcess(hpc_connect.HPCProcess):
     def __init__(self, script: str, emit_interval: float = 300.0) -> None:
@@ -58,9 +60,13 @@ class SlurmProcess(hpc_connect.HPCProcess):
         job = wait(self.jobid, clusters=self.clusters)
         if job.state == "RUNNING" and self.started <= 0.0:
             self.started = time.time()
-        if job.state in {"PENDING", "RUNNING"}:
+        if job.state in ACTIVE_STATES:
             return None
-        self.returncode = max(job.returncode, job.signal)
+        rc = max(job.returncode, job.signal)
+        if rc == 0 and job.state != "COMPLETED":
+            # Slurm can report 0:0 for a job it ended itself, for example at the time limit
+            rc = 1
+        self.returncode = rc
         self.completion_info = job.data
         if job.signal:
             logger.error("Job %s failed with signal %s", self.jobid, job.signal)

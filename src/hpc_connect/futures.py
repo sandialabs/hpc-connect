@@ -158,6 +158,8 @@ class Future:
             rc = self.proc.returncode
             return rc if isinstance(rc, int) else 1
         rc = 1 if not isinstance(self.proc.returncode, int) else self.proc.returncode
+        if self._cancelled and rc == 0:
+            return 1  # a job can handle SIGTERM and exit with 0
         return rc
 
     def add_done_callback(self, fn: Callable[["Future"], None]):

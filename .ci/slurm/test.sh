@@ -12,6 +12,8 @@ python3 -m pip install "hpc-connect@git+https://git@github.com/sandialabs/hpc-co
 
 canary fetch examples
 
+python3 /root/check_job_status.py slurm || exit 1
+
 echo " "
 echo " "
 echo " "
