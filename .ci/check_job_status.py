@@ -9,7 +9,9 @@ from pathlib import Path
 import hpc_connect
 
 
-def submit(manager, workspace: Path, *commands: str, env=None, dependencies=()) -> hpc_connect.Future:
+def submit(
+    manager, workspace: Path, *commands: str, env=None, dependencies=(), submit_args=()
+) -> hpc_connect.Future:
     workspace.mkdir()
     spec = hpc_connect.JobSpec(
         name=workspace.name,
@@ -22,6 +24,7 @@ def submit(manager, workspace: Path, *commands: str, env=None, dependencies=()) 
         workspace=workspace,
         env=env or {},
         dependencies=list(dependencies),
+        submit_args=list(submit_args),
     )
     return manager.submit(spec)
 
@@ -64,6 +67,10 @@ if backend.supports_dependencies():
     assert second.result(timeout=300) == 0, "the job did not wait for its dependency"
     third = submit(manager, root / "third", "true", dependencies=[first.jobid])
     assert third.result(timeout=300) == 0, "a job could not depend on a finished job"
+
+if backend.type.startswith("flux"):
+    future = submit(manager, root / "args", 'test "$COLOR" = red', submit_args=["--env=COLOR=red"])
+    assert future.result(timeout=300) == 0, "--env in submit_args had no effect"
 
 if backend.type == "slurm":
     show = [sys.executable, "-c", "import sys; print(sys.argv[1:])"]
