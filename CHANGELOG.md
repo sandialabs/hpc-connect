@@ -40,7 +40,7 @@ gone.  Backend names and aliases are unchanged.  Editable installs must be reins
   `-host` and `-hostfile` showed its help, and a program's own `-h` or `--dryrun` did not reach it.
 - `srun` with several programs: arguments with spaces are kept together, and each launch has its
   own configuration file, in the temporary directory.  An option for only one of the programs is
-  an error, as `srun` has no such options.
+  an error, as `srun` has no such options, and so is an argument with an apostrophe.
 - Slurm, `flux.sh`: a rejected submission raises `SubmissionFailedError` with the scheduler's
   message.  It was a `CalledProcessError` without it.
 - PBS: the `SubmissionFailedError` for a rejected submission has the output of `qsub`.

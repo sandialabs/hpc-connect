@@ -67,9 +67,10 @@ if backend.supports_dependencies():
 
 if backend.type == "slurm":
     show = [sys.executable, "-c", "import sys; print(sys.argv[1:])"]
-    args = ["-n", "1", *show, "a  b", ":", "-n", "1", *show, "it's"]
+    args = ["-n", "1", *show, "a  b", r"\d", '"x"', ":", "-n", "1", *show, "%t"]
     cp = backend.launch(args, capture_output=True, text=True, timeout=120)
-    assert "['a  b']" in cp.stdout and '["it\'s"]' in cp.stdout, f"{cp.stdout}\n{cp.stderr}"
+    expected = [str(["a  b", r"\d", '"x"']), str(["1"])]
+    assert sorted(cp.stdout.splitlines()) == sorted(expected), f"{cp.stdout}\n{cp.stderr}"
 
 started, survived = root / "started", root / "survived"
 future = submit(manager, root / "cancelled", f"touch {started}", "sleep 20", f"touch {survived}")

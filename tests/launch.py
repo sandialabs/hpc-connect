@@ -49,16 +49,19 @@ def test_launch_args_mpmd(monkeypatch):
 def test_launch_args_srun_mpmd(monkeypatch):
     monkeypatch.setenv("HPC_CONNECT_LAUNCH_ARGS", LAUNCH_ARGS)
     backend = hpc_connect.get_backend("slurm")
-    args = ["-n", "4", "ls", "a b", ":", "--np=5", "ls", ":", "ls"]
+    args = ["-n", "4", "ls", "a b", r"\d", "%t", '"x"', ":", "--np=5", "ls", ":", "ls"]
     *argv, conf = backend.build_launch_argv(args)
     assert argv == f"{mock_bin}/srun --map-by ppr:10:cores -n10 --multi-prog".split()
-    assert Path(conf).read_text() == "0-3 ls 'a b'\n4-8 ls\n9 ls\n"
+    assert Path(conf).read_text() == "0-3 ls 'a b' '\\d' %t \"x\"\n4-8 ls\n9 ls\n"
     assert backend.build_launch_argv(args)[-1] != conf
 
 
-def test_srun_mpmd_rejects_an_option_for_one_program():
-    with pytest.raises(ValueError, match="--exact"):
-        hpc_connect.get_backend("slurm").build_launch_argv(["--exact", "ls", ":", "ls"])
+@pytest.mark.parametrize(
+    "args,match", [(["--exact", "ls", ":", "ls"], "--exact"), (["ls", "it's", ":", "ls"], "it's")]
+)
+def test_srun_mpmd_rejects_what_srun_cannot_do(args, match):
+    with pytest.raises(ValueError, match=match):
+        hpc_connect.get_backend("slurm").build_launch_argv(args)
 
 
 @pytest.mark.parametrize("backend", ["local", "slurm"])

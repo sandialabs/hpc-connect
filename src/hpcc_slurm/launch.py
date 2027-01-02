@@ -1,6 +1,6 @@
 import io
 import os
-import shlex
+import re
 import shutil
 import tempfile
 
@@ -48,7 +48,17 @@ class SrunAdapter(LaunchAdapter):
                     next(iter_options)
                 elif not option.startswith(tuple(f"{flag}=" for flag in NUMPROC_FLAGS)):
                     raise ValueError(f"srun cannot take {option} for only one of several programs")
-            fp.write(f"{ranks} {shlex.join(self.expand(program, p))}\n")
+            fp.write(" ".join([ranks, *map(multi_prog_quote, self.expand(program, p))]) + "\n")
         with tempfile.NamedTemporaryFile("w", prefix="srun-", suffix=".conf", delete=False) as fh:
             fh.write(fp.getvalue())
         return [exec, *self.expand(self.default_args, np), f"-n{np}", "--multi-prog", fh.name]
+
+
+def multi_prog_quote(arg: str) -> str:
+    """Quote *arg* for a --multi-prog file.
+
+    srun does not expand its own %t and %o inside single quotes, and has no way to escape one.
+    """
+    if "'" in arg or "\n" in arg:
+        raise ValueError(f"srun --multi-prog cannot pass an apostrophe or a newline: {arg!r}")
+    return f"'{arg}'" if re.search(r"[\s\\]|^$", arg) else arg
