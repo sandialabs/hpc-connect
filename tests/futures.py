@@ -288,3 +288,13 @@ def test_as_completed_timeout_cancels_pending():
 
 def test_as_completed_empty():
     assert list(as_completed([], polling_interval=0.01)) == []
+
+
+def test_start_callback_of_a_job_that_ends_between_two_polls():
+    events = []
+    future = Future(_FakeProcess(delay=0.2), polling_interval=0.05)
+    future.add_jobstart_callback(lambda f: events.append("start"))
+    future.add_done_callback(lambda f: events.append("done"))
+    future.result(timeout=5)
+    time.sleep(0.2)
+    assert events == ["start", "done"]

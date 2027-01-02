@@ -46,12 +46,22 @@ def test_launch_args_mpmd(monkeypatch):
     assert argv == expected.split()
 
 
-def test_launch_args_srun_mpmd(monkeypatch, tmp_path):
-    monkeypatch.chdir(tmp_path)
+def test_launch_args_srun_mpmd(monkeypatch):
     monkeypatch.setenv("HPC_CONNECT_LAUNCH_ARGS", LAUNCH_ARGS)
-    argv = hpc_connect.get_backend("slurm").build_launch_argv(["-n", "4", "ls", ":", "-n", "5", "ls"])
-    expected = f"{mock_bin}/srun --map-by ppr:9:cores -n9 --multi-prog launch-multi-prog.conf"
-    assert argv == expected.split()
+    backend = hpc_connect.get_backend("slurm")
+    args = ["-n", "4", "ls", "a b", r"\d", "%t", '"x"', ":", "--np=5", "ls", ":", "ls"]
+    *argv, conf = backend.build_launch_argv(args)
+    assert argv == f"{mock_bin}/srun --map-by ppr:10:cores -n10 --multi-prog".split()
+    assert Path(conf).read_text() == "0-3 ls 'a b' '\\d' %t \"x\"\n4-8 ls\n9 ls\n"
+    assert backend.build_launch_argv(args)[-1] != conf
+
+
+@pytest.mark.parametrize(
+    "args,match", [(["--exact", "ls", ":", "ls"], "--exact"), (["ls", "it's", ":", "ls"], "it's")]
+)
+def test_srun_mpmd_rejects_what_srun_cannot_do(args, match):
+    with pytest.raises(ValueError, match=match):
+        hpc_connect.get_backend("slurm").build_launch_argv(args)
 
 
 @pytest.mark.parametrize("backend", ["local", "slurm"])
@@ -116,8 +126,9 @@ def test_srun_mpmd(capfd, tmpdir):
         captured = capfd.readouterr()
         out = captured.out.strip()
         print(captured.err)
-        assert out == f"{mock_bin}/srun -n9 --multi-prog launch-multi-prog.conf"
-        with open("launch-multi-prog.conf") as fh:
+        command, conf = out.rsplit(maxsplit=1)
+        assert command == f"{mock_bin}/srun -n9 --multi-prog"
+        with open(conf) as fh:
             text = fh.read().strip()
             assert text == "0-3 ./foo.sh\n4-8 ./foo.sh -a"
 

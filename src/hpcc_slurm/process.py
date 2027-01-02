@@ -58,7 +58,8 @@ class SlurmProcess(hpc_connect.HPCProcess):
 
     def _poll(self) -> int | None:
         job = wait(self.jobid, clusters=self.clusters)
-        if job.state == "RUNNING" and self.started <= 0.0:
+        ran = job.state in {"RUNNING", "COMPLETED"} or job.data["elapsed"] != "00:00:00"
+        if ran and self.started <= 0.0:
             self.started = time.time()
         if job.state in ACTIVE_STATES:
             return None
@@ -129,7 +130,9 @@ def sacct(jobid: str, clusters: str | None = None) -> list[dict] | None:
 
 def sbatch(script: str) -> str:
     args: list[str] = [which("sbatch"), script]
-    cp = subprocess.run(args, check=True, text=True, capture_output=True)
+    cp = subprocess.run(args, text=True, capture_output=True)
+    if cp.returncode != 0:
+        raise hpc_connect.SubmissionFailedError(cp.stderr.strip())
     script_dir = os.path.dirname(script)
     with open(os.path.join(script_dir, "submit.meta.json"), "w") as fh:
         date = datetime.datetime.now().strftime("%c")

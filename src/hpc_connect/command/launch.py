@@ -5,35 +5,41 @@ import os
 import shlex
 from typing import TYPE_CHECKING
 
+from ..launch import argp
+
 if TYPE_CHECKING:
     import argparse
 
 description = "Wrapper to launch tool, such as mpiexec or srun"
 add_help = False
 
+USAGE = """\
+usage: hpc-launch [-h] [--dryrun] [launch options] program [program options]
+
+  -h        Show this message and exit.  For the launcher's help, use --help
+  --dryrun  Print the command line, but do not run it
+"""
+
 
 def setup_parser(parser: "argparse.ArgumentParser") -> None:
-    parser.usage = "%(prog)s [-h] [--help] ..."
-    parser.add_argument(
-        "-h",
-        default=False,
-        action="help",
-        help="Show this message and exit.  For the backend's help, run 'hpcc launch --help'",
-    )
-    parser.add_argument(
-        "--dryrun",
-        action="store_true",
-        default=False,
-        help="Print command line to shell but do not execute",
-    )
+    # argparse would take an option added here from mpiexec or the program: -host is read as -h
+    pass
 
 
 def execute(args: "argparse.Namespace") -> None:
     from .. import get_backend
 
-    backend = get_backend(args.backend)
-    cmd = backend.build_launch_argv(list(args.extra_args))
-    if args.dryrun:
+    argv = args.extra_args
+    program = argp(argv)
+    options = argv if program == -1 else argv[:program]
+    dryrun = "--dryrun" in options
+    if dryrun:
+        argv.remove("--dryrun")
+    if not argv or argv[0] == "-h":
+        print(USAGE, end="")
+        return
+    cmd = get_backend(args.backend).build_launch_argv(argv)
+    if dryrun:
         print(shlex.join(cmd))
         return
     os.execvp(cmd[0], cmd)  # nosec B606

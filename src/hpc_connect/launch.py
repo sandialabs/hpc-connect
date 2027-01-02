@@ -14,6 +14,7 @@ from .backend import Backend
 
 logger = logging.getLogger("hpc_connect.launch")
 
+NUMPROC_FLAGS = ("-n", "-np", "--n", "--np")
 PLACEHOLDER = re.compile(r"%\((np|ranks|nodes|ranks_per_node)\)d")
 
 
@@ -82,7 +83,6 @@ class LaunchSpec:
 class ArgumentParser:
     def parse_args(self, args: Sequence[str]) -> list[LaunchSpec]:
         """Inspect arguments to launch to infer number of processors requested"""
-        numproc_flags = {"-n", "-np", "--n", "--np"}
         launchspecs: list[LaunchSpec] = []
         spec: list[str] = []
         processes: int | None = None
@@ -96,11 +96,11 @@ class ArgumentParser:
             if shutil.which(arg):
                 command_seen = True
             if not command_seen:
-                if arg in numproc_flags:
+                if arg in NUMPROC_FLAGS:
                     s = next(iter_args)
                     processes = int(s)
                     spec.extend([arg, s])
-                elif any(arg.startswith(f"{f}=") for f in numproc_flags):
+                elif any(arg.startswith(f"{f}=") for f in NUMPROC_FLAGS):
                     i = len(arg.partition("=")[0]) + 1
                     processes = int(arg[i:])
                     spec.append(arg)

@@ -32,6 +32,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.info:
         print(__doc__)
         return 0
+    if args.command is None:
+        parser.print_help()
+        return 2
     args.extra_args = extra_args
 
     module = _commands[args.command]

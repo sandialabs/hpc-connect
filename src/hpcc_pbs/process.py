@@ -47,7 +47,7 @@ class PBSProcess(hpc_connect.HPCProcess):
         with open(script) as fh:
             script_lines = fh.read()
         logger.error(f"    qsub script: {script_lines}")
-        raise hpc_connect.SubmissionFailedError
+        raise hpc_connect.SubmissionFailedError(result)
 
     @property
     def returncode(self) -> int | None:
@@ -87,6 +87,8 @@ class PBSProcess(hpc_connect.HPCProcess):
         """
         cp = subprocess.run([qstat, "-x", "-f", self.jobid], text=True, capture_output=True)
         if match := re.search(r"^\s*Exit_status = (-?\d+)", cp.stdout, re.MULTILINE):
+            if self.started <= 0.0:
+                self.started = time.time()
             return int(match.group(1))
         logger.warning(
             "No exit status for pbs job %s, reporting it as failed: %s",

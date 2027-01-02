@@ -2,6 +2,8 @@
 #
 # SPDX-License-Identifier: MIT
 
+import logging
+
 import hpc_connect.__main__ as main_mod
 
 
@@ -24,3 +26,17 @@ def test_module_main_info_subcommand_dispatches(capsys):
     out = capsys.readouterr().out
     assert "Name: local" in out
     assert "Group 1:" in out
+
+
+def test_log_messages_are_formatted(capsys):
+    logger = logging.getLogger("hpc_connect")
+    handlers, logger.handlers = logger.handlers, []
+    try:
+        main_mod.main(["--info"])
+        logger.warning("spam")
+    finally:
+        logger.handlers = handlers
+    assert (
+        capsys.readouterr().err
+        == "WARNING: main_entrypoints::test_log_messages_are_formatted: spam\n"
+    )
