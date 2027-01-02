@@ -317,3 +317,15 @@ def test_topology_node_groups_returns_node_entries():
     groups = topology.node_groups()
     assert [group.type for group in groups] == ["node", "node"]
     assert [group.count for group in groups] == [2, 1]
+
+
+def test_groups_of_the_same_kind_of_node_are_homogeneous():
+    cpus = [{"type": "cpu", "count": 4}]
+    backend = FakeBackend(
+        [
+            {"type": "node", "count": 2, "resources": cpus},
+            {"type": "node", "count": 1, "resources": cpus},
+        ]
+    )
+    assert backend.is_homogeneous()
+    assert backend.nodes_required(cpu=9) == 3

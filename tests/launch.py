@@ -54,6 +54,23 @@ def test_launch_args_srun_mpmd(monkeypatch, tmp_path):
     assert argv == expected.split()
 
 
+@pytest.mark.parametrize("backend", ["local", "slurm"])
+def test_program_arguments_are_kept(backend):
+    args = ["-n", "2", "executable", "--format=%s", "100%%", "%d"]
+    assert hpc_connect.get_backend(backend).build_launch_argv(args)[1:] == args
+
+
+def test_arguments_may_be_paths():
+    argv = hpc_connect.get_backend("local").build_launch_argv(["-n", "2", Path("/bin/ls")])
+    assert argv[-1] == "/bin/ls"
+
+
+def test_launch_without_placeholders_does_not_query_the_scheduler(monkeypatch):
+    backend = hpc_connect.get_backend("slurm")
+    monkeypatch.setattr(backend, "make_topology", lambda: pytest.fail("queried"))
+    backend.build_launch_argv(["-n", "2", "executable"])
+
+
 def test_launcher_passes_env(capfd):
     backend = hpc_connect.get_backend("local")
     backend.launch(["-n", "1", "executable"], env={"PATH": os.environ["PATH"]})

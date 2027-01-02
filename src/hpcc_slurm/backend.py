@@ -86,6 +86,9 @@ class SbatchAdapter(SubmissionAdapter):
         script_name = spec.resolved_script_name()
         script = spec.workspace / script_name
         script.parent.mkdir(exist_ok=True)
+        spec = spec.with_updates(
+            nodes=spec.nodes or self.backend.nodes_required(cpu=spec.cpus or 1, gpu=spec.gpus or 0)
+        )
         logger.debug(
             "Writing Slurm batch script for job %r: hpc_connect %s from %s "
             "(python %s); nodes=%s cpus=%s gpus=%s",
@@ -99,11 +102,11 @@ class SbatchAdapter(SubmissionAdapter):
         )
         s = io.StringIO()
         s.write(f"#!{sh}\n")
-        s.write("#SBATCH --nodes=%(nodes)d\n")
+        s.write(f"#SBATCH --nodes={spec.nodes}\n")
         for option in self.resource_options(spec, exclusive=exclusive):
             s.write(f"#SBATCH {option}\n")
-        s.write("#SBATCH --time=%(time_limit)s\n")
-        s.write("#SBATCH --job-name=%(job_name)s\n")
+        s.write(f"#SBATCH --time={hhmmss(spec.time_limit * 1.25, threshold=0)}\n")
+        s.write(f"#SBATCH --job-name={spec.name}\n")
         if spec.error:
             s.write(f"#SBATCH --error={spec.error}\n")
         if spec.output:
@@ -112,22 +115,9 @@ class SbatchAdapter(SubmissionAdapter):
             s.write(f"#SBATCH --dependency=afterany:{':'.join(spec.dependencies)}\n")
         for arg in spec.submit_args:
             s.write(f"#SBATCH {arg}\n")
-        for var, val in spec.env.items():
-            if val is None:
-                s.write(f"unset {var}\n")
-            else:
-                s.write(f'export {var}="{val}"\n')
-        for command in spec.commands:
-            s.write(f"{command}\n")
-        kwds = {
-            "nodes": spec.nodes,
-            "job_name": spec.name,
-            "time_limit": hhmmss(spec.time_limit * 1.25, threshold=0),
-            "cpus_per_node": self.backend.uniform_per_node("cpu"),
-            "gpus_per_node": self.backend.uniform_per_node("gpu"),
-        }
+        s.write(spec.script_body())
         with open(script, "w") as fh:
-            fh.write(s.getvalue() % kwds)
+            fh.write(s.getvalue())
         set_executable(script)
         return spec.with_updates(commands=[str(script)], script_name=script_name)
 

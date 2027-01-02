@@ -1,4 +1,5 @@
 import re
+import shlex
 import tempfile
 from dataclasses import dataclass
 from dataclasses import field
@@ -75,6 +76,13 @@ class JobSpec:
 
     def with_updates(self, **kwargs) -> "JobSpec":
         return replace(self, **kwargs)
+
+    def script_body(self) -> str:
+        """Return the shell commands that set ``env`` and then run ``commands``."""
+        lines: list[str] = []
+        for var, val in self.env.items():
+            lines.append(f"unset {var}" if val is None else f"export {var}={shlex.quote(str(val))}")
+        return "\n".join([*lines, *self.commands]) + "\n"
 
     def resolved_script_name(self) -> str:
         return sanitize_script_name(self.script_name or f"{self.name}.sh")

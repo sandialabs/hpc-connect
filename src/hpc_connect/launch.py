@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: MIT
 import logging
 import os
+import re
 import shlex
 import shutil
 import subprocess
@@ -12,6 +13,8 @@ from typing import Sequence
 from .backend import Backend
 
 logger = logging.getLogger("hpc_connect.launch")
+
+PLACEHOLDER = re.compile(r"%\((np|ranks|nodes|ranks_per_node)\)d")
 
 
 class HPCLauncher:
@@ -50,17 +53,14 @@ class LaunchAdapter:
         parser = ArgumentParser()
         return parser.parse_args(args)
 
-    @staticmethod
-    def expand_inplace(args: list[str], **kwargs: Any) -> None:
-        for i, arg in enumerate(args):
-            args[i] = LaunchAdapter.expand_one(arg, **kwargs)
-
-    @staticmethod
-    def expand_one(arg: str, **kwargs: Any) -> str:
-        try:
-            return str(arg) % kwargs
-        except Exception:
-            return arg
+    def expand(self, args: list[str], ranks: int | None) -> list[str]:
+        """Replace placeholders such as ``%(np)d`` in *args* with the values for *ranks* processes."""
+        args = [str(arg) for arg in args]
+        if not any(PLACEHOLDER.search(arg) for arg in args):
+            return args
+        # resource_view() may query the scheduler
+        view = self.backend.resource_view(ranks=ranks)
+        return [PLACEHOLDER.sub(lambda m: str(view[m[1]]), arg) for arg in args]
 
 
 class LaunchSpec:

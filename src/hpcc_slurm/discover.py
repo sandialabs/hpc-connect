@@ -57,13 +57,12 @@ def _parse_sinfo_line(line: str, cmd_line: str, allow_hyperthreading: bool = Fal
         },
     }
     for res in gres:
-        if not res:
-            continue
-        parts = res.split(":")
-        resource: dict[str, Any] = {"type": parts[0], "count": safe_loads(parts[-1])}
-        if len(parts) > 2:
-            resource["gres"] = ":".join(parts[1:-1])
-        info["resources"].append(resource)
+        for item in res.split(",") if res else []:
+            parts = item.split(":")
+            resource: dict[str, Any] = {"type": parts[0], "count": safe_loads(parts[-1])}
+            if len(parts) > 2:
+                resource["gres"] = ":".join(parts[1:-1])
+            info["resources"].append(resource)
     return info
 
 
@@ -143,32 +142,10 @@ def read_sinfo(allow_hyperthreading: bool = False) -> list[dict[str, Any]] | Non
 def safe_loads(arg: str) -> Any:
     if arg == "(null)":
         return None
-    if ":" in arg:
-        arg = strip_gres_suffixes(arg)
+    arg = re.sub(r"\([^)]*\)", "", arg)  # socket affinity, as in gpu:a40:1(S:0-1)
     if arg.endswith("+"):
         return safe_loads(arg[:-1])
     try:
         return json.loads(arg)
     except json.JSONDecodeError:
         return arg
-
-
-def strip_gres_suffix(gres: str) -> str:
-    """Remove trailing socket affinity patterns like (S:0-1) from GRES strings.
-
-    Examples:
-        "gpu:a40:1(S:0-1)" -> "gpu:a40:1"
-        "nic:mlx5:1(S:0)" -> "nic:mlx5:1"
-        "mem:128G(S:0-3)" -> "mem:128G"
-        "gpu:h100:4" -> "gpu:h100:4" (no change)
-    """
-    return re.sub(r"\s*\([^)]*\)\s*$", "", gres)
-
-
-def strip_gres_suffixes(gres_field: str) -> str:
-    """Handle comma-separated GRES fields, stripping suffixes from each.
-
-    Examples:
-        "gpu:a40:1(S:0-1),nic:mlx5:1(S:0)" -> "gpu:a40:1,nic:mlx5:1"
-    """
-    return ",".join(strip_gres_suffix(x.strip()) for x in gres_field.split(","))

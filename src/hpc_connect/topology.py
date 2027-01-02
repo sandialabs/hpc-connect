@@ -68,8 +68,8 @@ class Topology:
         node_groups = self.node_groups()
         if len(node_groups) <= 1:
             return True
-        first = _signature(node_groups[0].data)
-        return all(_signature(group.data) == first for group in node_groups[1:])
+        first = _children_signature(node_groups[0].data)
+        return all(_children_signature(group.data) == first for group in node_groups[1:])
 
     def uniform_per_node(self, rtype: str) -> int:
         if not self.is_homogeneous():
@@ -85,8 +85,11 @@ class Topology:
 
 
 def _signature(rspec: dict[str, Any]) -> tuple[Any, ...]:
-    children = tuple(_signature(child) for child in rspec.get("resources", []) or [])
-    return (rspec.get("type"), rspec.get("count"), children)
+    return (rspec.get("type"), rspec.get("count"), _children_signature(rspec))
+
+
+def _children_signature(rspec: dict[str, Any]) -> tuple[Any, ...]:
+    return tuple(_signature(child) for child in rspec.get("resources", []) or [])
 
 
 def _per_node_count(rspec: dict[str, Any], rtype: str) -> int:

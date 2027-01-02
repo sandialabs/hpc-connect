@@ -218,8 +218,9 @@ hpc-launch --dryrun -n 16 ./my_app     # print the command line without running
 | `HPC_CONNECT_HOSTFILE`     | JSON file mapping host globs to resource specs (local backend) |
 | `HPC_CONNECT_HOSTNAME`     | Hostname used to match entries in `HPC_CONNECT_HOSTFILE`    |
 
-`HPC_CONNECT_LAUNCH_ARGS` is split as a shell would split it. `%(np)d`, `%(nodes)d` and
-`%(ranks_per_node)d` are filled in from the process count (`-n`), and are 0 without one:
+`HPC_CONNECT_LAUNCH_ARGS` is split as a shell would split it. In it, and in the arguments of a
+launch, `%(np)d`, `%(ranks)d` (the same as `np`), `%(nodes)d` and `%(ranks_per_node)d` are filled
+in from the process count (`-n`), and are 0 without one. Any other `%` is left alone:
 
 ```console
 export HPC_CONNECT_LAUNCH_ARGS="--map-by ppr:%(ranks_per_node)d:node"
