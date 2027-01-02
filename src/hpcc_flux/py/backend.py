@@ -2,25 +2,25 @@
 #
 # SPDX-License-Identifier: MIT
 
+import argparse
 import logging
-import math
 import multiprocessing
 import multiprocessing.synchronize
 import os
-import shlex
 import shutil
 import time
+from pathlib import Path
 from typing import Any
 
 import flux  # type: ignore[ty:unresolved-import, import-not-found]
 import flux.job  # type: ignore[ty:unresolved-import, import-not-found]
+from flux.cli.batch import BatchCmd  # type: ignore[ty:unresolved-import, import-not-found]
 
 import hpc_connect
 from hpc_connect.launch import LaunchAdapter
 from hpc_connect.launch import LaunchSpec
-from hpc_connect.topology import HeterogeneousTopologyError
-from hpc_connect.util import set_executable
 
+from ..batch import FluxBatchAdapter
 from ..discover import read_resource_info
 from .futures import FluxFuture
 from .process import FluxProcess
@@ -66,6 +66,9 @@ class FluxBackend(hpc_connect.Backend):
     def supports_subscheduling(self) -> bool:
         return True
 
+    def supports_dependencies(self) -> bool:
+        return True
+
     def submission_manager(self) -> "FluxSubmissionManager":
         return FluxSubmissionManager(adapter=FluxAdapter(backend=self))
 
@@ -76,85 +79,33 @@ class FluxBackend(hpc_connect.Backend):
         return hpc_connect.HPCLauncher(adapter=self.launch_adapter())
 
 
-class FluxAdapter:
+def parse_script(script: Path, job_name: str) -> tuple[BatchCmd, argparse.Namespace]:
+    """Return the ``flux batch`` command for ``script``, and its parsed options."""
+    cmd = BatchCmd("flux batch")
+    # Flux adds plugin options in run_command(), which also submits. Older Flux has no plugins.
+    if plugins := getattr(cmd, "plugins", None):
+        for option in plugins.options:
+            cmd.parser.add_argument(option.name, **option.kwargs)
+    cmd.argv = ["--job-name", job_name, str(script)]
+    try:
+        cmd.script, args = cmd.process_script(cmd.parser.parse_args(cmd.argv))
+    except SystemExit:
+        raise hpc_connect.SubmissionFailedError(f"flux batch rejected the options in {script}")
+    if args.dry_run:
+        raise hpc_connect.SubmissionFailedError("flux:py does not support --dry-run")
+    return cmd, args
+
+
+class FluxAdapter(FluxBatchAdapter):
+    backend: FluxBackend
     lock: multiprocessing.synchronize.RLock = multiprocessing.RLock()
     polling_interval = 1.0
 
-    def __init__(self, backend: FluxBackend) -> None:
-        self.backend = backend
-
     def submit(self, spec: hpc_connect.JobSpec, exclusive: bool = False) -> FluxProcess:
-        jobspec = self.prepare(spec, exclusive=exclusive)
-        fut = self.backend.executor.submit(jobspec)  # type: ignore
+        script = self.write_script(spec, exclusive=exclusive)
+        cmd, args = parse_script(script, spec.name)
+        fut = self.backend.executor.attach(cmd.submit(args))  # type: ignore
         return FluxProcess(spec.name, future=fut, handle=self.backend.handle)
-
-    def prepare(self, spec: hpc_connect.JobSpec, exclusive: bool = False) -> flux.job.Jobspec:
-        if spec.submit_args:
-            logger.warning("flux:py ignores %s: use flux:sh", shlex.join(spec.submit_args))
-        duration = int(spec.time_limit + 60)
-        sh = shutil.which("sh")
-        script_name = spec.resolved_script_name()
-        script = spec.workspace / script_name
-        script.parent.mkdir(exist_ok=True, parents=True)
-        alloc = self.get_alloc_settings(spec.cpus, spec.gpus, spec.nodes)
-        with open(script, "w") as fh:
-            fh.write(f"#!{sh}\n")
-            fh.write(f"#flux: --nodes={alloc['num_nodes']}\n")
-            fh.write(f"#flux: --nslots={alloc['num_slots']}\n")
-            fh.write(f"#flux: --cores-per-slot={alloc['cores_per_slot']}\n")
-            fh.write(f"#flux: --gpus-per-slot={alloc['gpus_per_slot']}\n")
-            fh.write(f"#flux: --time-limit={duration}s\n")
-            if spec.output:
-                fh.write(f"#flux: --output={spec.output}\n")
-            if spec.error:
-                fh.write(f"#flux: --error={spec.error}\n")
-            fh.write(spec.script_body())
-        set_executable(script)
-        kwds: dict[str, Any] = {"command": [str(script)], "exclusive": exclusive}
-        kwds.update(alloc)
-        jobspec = flux.job.JobspecV1.from_nest_command(**kwds)
-        jobspec.setattr("system.job.name", spec.name)
-        jobspec.stdout = spec.output or "job-ouput.txt"
-        jobspec.stderr = spec.error or spec.output or "job-error.txt"
-        jobspec.duration = duration or 60.0  # duration is in seconds
-        env = os.environ.copy()
-        if spec.env:
-            for key, val in spec.env.items():
-                if val is None:
-                    env.pop(key, None)
-                else:
-                    env[key] = val
-        jobspec.environment = env
-        return jobspec
-
-    def get_alloc_settings(
-        self, cpus: int | None = None, gpus: int | None = None, nodes: int | None = None
-    ) -> dict[str, Any]:
-        alloc: dict[str, Any] = {}
-        if nodes is not None:
-            if cpus is None:
-                cpus = nodes * self.backend.uniform_per_node("cpu")
-            if gpus is None:
-                try:
-                    gpus = nodes * self.backend.uniform_per_node("gpu")
-                except HeterogeneousTopologyError:
-                    raise
-                except ValueError:
-                    gpus = 0
-        else:
-            cpus = cpus or 1
-            gpus = gpus or 0
-            nodes = self.backend.nodes_required(max_cpus=cpus, max_gpus=gpus)
-
-        alloc["num_nodes"] = nodes
-        alloc["num_slots"] = nodes
-        if nodes > 1:
-            cpus = max(1, math.ceil(cpus / nodes))
-            gpus = max(0, math.ceil(gpus / nodes))
-
-        alloc["cores_per_slot"] = cpus
-        alloc["gpus_per_slot"] = gpus
-        return alloc
 
     def shutdown(self):
         with self.lock:

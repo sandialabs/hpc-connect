@@ -2,9 +2,7 @@
 #
 # SPDX-License-Identifier: MIT
 
-import io
 import logging
-import math
 import os
 import shutil
 from typing import Any
@@ -12,9 +10,8 @@ from typing import Any
 import hpc_connect
 from hpc_connect.launch import LaunchAdapter
 from hpc_connect.launch import LaunchSpec
-from hpc_connect.topology import HeterogeneousTopologyError
-from hpc_connect.util import set_executable
 
+from ..batch import FluxBatchAdapter
 from ..discover import read_resource_info
 from .process import FluxProcess
 
@@ -58,79 +55,22 @@ class FluxBackend(hpc_connect.Backend):
         return hpc_connect.HPCLauncher(adapter=self.launch_adapter())
 
 
-class FluxAdapter:
+class FluxAdapter(FluxBatchAdapter):
     polling_interval = 15.0
 
     def __init__(self, backend: FluxBackend) -> None:
-        self.backend = backend
+        super().__init__(backend)
         flux = shutil.which("flux")
         if flux is None:
             raise ValueError("flux not found on PATH")
 
     def prepare(self, spec: hpc_connect.JobSpec, exclusive: bool = False) -> hpc_connect.JobSpec:
-        duration = int(spec.time_limit + 60)
-        sh = shutil.which("sh")
-        script_name = spec.resolved_script_name()
-        script = spec.workspace / script_name
-        script.parent.mkdir(exist_ok=True)
-        alloc = self.get_alloc_settings(spec.cpus, spec.gpus, spec.nodes)
-        s = io.StringIO()
-        s.write(f"#!{sh}\n")
-        s.write(f"#flux: --nodes={alloc['num_nodes']}\n")
-        s.write(f"#flux: --nslots={alloc['num_slots']}\n")
-        s.write(f"#flux: --cores-per-slot={alloc['cores_per_slot']}\n")
-        if exclusive:
-            # Whole nodes, with all their GPUs.
-            s.write("#flux: --exclusive\n")
-        elif alloc["gpus_per_slot"] > 0:
-            s.write(f"#flux: --gpus-per-slot={alloc['gpus_per_slot']}\n")
-        s.write(f"#flux: --time-limit={duration}s\n")
-        if spec.output:
-            s.write(f"#flux: --output={spec.output}\n")
-        if spec.error:
-            s.write(f"#flux: --error={spec.error}\n")
-        for jobid in spec.dependencies:
-            s.write(f"#flux: --dependency=afterany:{jobid}\n")
-        for arg in spec.submit_args:
-            s.write(f"#flux: {arg}\n")
-        s.write(spec.script_body())
-        with open(script, "w") as fh:
-            fh.write(s.getvalue())
-        set_executable(script)
-        return spec.with_updates(commands=[str(script)], script_name=script_name)
+        script = self.write_script(spec, exclusive=exclusive)
+        return spec.with_updates(commands=[str(script)], script_name=script.name)
 
     def submit(self, spec: hpc_connect.JobSpec, exclusive: bool = False) -> hpc_connect.HPCProcess:
         s = self.prepare(spec, exclusive=exclusive)
         return FluxProcess(s.commands[0], job_name=spec.name)
-
-    def get_alloc_settings(
-        self, cpus: int | None = None, gpus: int | None = None, nodes: int | None = None
-    ) -> dict[str, Any]:
-        alloc: dict[str, Any] = {}
-        if nodes is not None:
-            if cpus is None:
-                cpus = nodes * self.backend.uniform_per_node("cpu")
-            if gpus is None:
-                try:
-                    gpus = nodes * self.backend.uniform_per_node("gpu")
-                except HeterogeneousTopologyError:
-                    raise
-                except ValueError:
-                    gpus = 0
-        else:
-            cpus = cpus or 1
-            gpus = gpus or 0
-            nodes = self.backend.nodes_required(max_cpus=cpus, max_gpus=gpus)
-
-        alloc["num_nodes"] = nodes
-        alloc["num_slots"] = nodes
-        if nodes > 1:
-            cpus = max(1, math.ceil(cpus / nodes))
-            gpus = max(0, math.ceil(gpus / nodes))
-
-        alloc["cores_per_slot"] = cpus
-        alloc["gpus_per_slot"] = gpus
-        return alloc
 
 
 class FluxRunAdapter(LaunchAdapter):
