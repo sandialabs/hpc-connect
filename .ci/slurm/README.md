@@ -27,6 +27,7 @@ The `slurm` job in `.github/workflows/workflow.yml` does:
 docker pull ghcr.io/sandialabs/canary-slurm:latest
 docker run --rm \
   -v .../.ci/slurm/test.sh:/root/test.sh \
+  -v .../.ci/check_job_status.py:/root/check_job_status.py \
   -e BRANCH_NAME=$BRANCH_NAME \
   ghcr.io/sandialabs/canary-slurm:latest \
   /bin/bash -c "./test.sh $BRANCH_NAME"
@@ -55,6 +56,7 @@ PUSH=1 ./rebuild.sh
 ```console
 podman run -it --rm \
   -v "$PWD/test.sh:/root/test.sh" \
+  -v "$PWD/../check_job_status.py:/root/check_job_status.py" \
   -e BRANCH_NAME=main \
   ghcr.io/sandialabs/canary-slurm:latest \
   /bin/bash -c "./test.sh main"

@@ -6,6 +6,7 @@ import datetime
 import json
 import logging
 import os
+import re
 import shutil
 import subprocess
 import time
@@ -68,26 +69,38 @@ class PBSProcess(hpc_connect.HPCProcess):
             # ----------------  ---------------- ----------------  -------- - -----
             # 9932285.string-*  spam.sh          username                 0 W serial
             parts = line.split()
-            if len(parts) >= 6:
-                jid, state = parts[0], parts[4]
-                if jid == self.jobid:
-                    # Job is still running
-                    if self.started <= 0.0:
-                        self.started = time.time()
-                    return None
-                elif jid[-1] == "*" and self.jobid.startswith(jid[:-1]):
-                    # the output from qstat may return a truncated job id,
-                    # so match the beginning of the incoming 'jobids' strings
-                    if self.started <= 0.0:
-                        self.started = time.time()
-                    return None
-        # Job not found in qstat, assume it completed
-        self.returncode = 0
+            if len(parts) < 6:
+                continue
+            jid, state = parts[0], parts[4]
+            # qstat may truncate the job id, and then ends it with *
+            if jid == self.jobid or (jid[-1] == "*" and self.jobid.startswith(jid[:-1])):
+                if state in ("R", "E") and self.started <= 0.0:
+                    self.started = time.time()
+                return None
+        self.returncode = self.exit_status(qstat)
         return self.returncode
+
+    def exit_status(self, qstat: str) -> int:
+        """Return the exit status of the finished job, or 1 if it is not available.
+
+        PBS keeps the status only if the server sets ``job_history_enable``.
+        """
+        cp = subprocess.run([qstat, "-x", "-f", self.jobid], text=True, capture_output=True)
+        if match := re.search(r"^\s*Exit_status = (-?\d+)", cp.stdout, re.MULTILINE):
+            return int(match.group(1))
+        logger.warning(
+            "No exit status for pbs job %s, reporting it as failed: %s",
+            self.jobid,
+            cp.stderr.strip() or "qstat -x -f did not show one",
+        )
+        return 1
 
     def cancel(self) -> None:
         logger.warning(f"cancelling pbs job {self.jobid}")
         qdel = shutil.which("qdel")
         if qdel is None:
             raise RuntimeError("qdel not found on PATH")
+        cp = subprocess.run([qdel, self.jobid], text=True, capture_output=True)
+        if cp.returncode != 0:
+            logger.warning("qdel %s failed: %s", self.jobid, cp.stderr.strip())
         self.returncode = 1

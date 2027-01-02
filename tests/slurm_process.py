@@ -289,3 +289,29 @@ def test_slurm_process_cancel(tmp_path, monkeypatch):
     proc = slurm_proc.SlurmProcess(str(script))
     proc.cancel()
     assert proc.returncode == 1
+
+
+@pytest.mark.parametrize(
+    "state,exitcode,returncode",
+    [
+        ("COMPLETED", "0:0", 0),
+        ("FAILED", "3:0", 3),
+        ("OUT_OF_MEMORY", "0:125", 125),
+        ("TIMEOUT", "0:0", 1),
+        ("CANCELLED by 1000", "0:0", 1),
+        ("NODE_FAIL", "0:0", 1),
+        ("FAILED", "bad", 1),
+        ("PENDING", "0:0", None),
+        ("SUSPENDED", "0:0", None),
+        ("REQUEUED", "0:0", None),
+    ],
+)
+def test_slurm_process_poll_states(tmp_path, monkeypatch, state, exitcode, returncode):
+    script = tmp_path / "job.sh"
+    script.write_text("#!/bin/sh\n")
+    monkeypatch.setattr(slurm_proc, "sbatch", lambda script: "77")
+    proc = slurm_proc.SlurmProcess(str(script))
+    rc, signal = _parse_slurm_exitcode(exitcode)
+    row = {"jobid": "77", "state": state, "returncode": rc, "signal": signal}
+    monkeypatch.setattr(slurm_proc, "sacct", lambda jobid, clusters=None: [row])
+    assert proc.poll() == returncode

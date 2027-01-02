@@ -36,6 +36,17 @@ gone.  Backend names and aliases are unchanged.  Editable installs must be reins
 
 ### Fixed
 
+- PBS: `cancel()` runs `qdel`.  Previously it only marked the job as cancelled,
+  and the job kept running.
+- PBS: a finished job reports its exit status, from `qstat -x`.  Previously it was always
+  0.  A server without `job_history_enable` does not keep the status, and the job is reported as
+  failed (1).
+- PBS: a queued job is no longer marked as started.
+- Slurm: a job that ended in a state other than `COMPLETED`, such as `TIMEOUT` or `CANCELLED`,
+  is never reported as 0.
+- Slurm: a suspended, requeued or resizing job is not reported as finished.
+- Local: a cancelled job could be reported as 0 a moment after `cancel()`.
+- Remote: `cancel()` no longer waits forever for an ssh client that ignores SIGTERM.
 - `HPCLauncher.submit(args, env=...)` raised a `TypeError`.
 - Cancelling a job of the local (`shell`) backend kills the processes that are still running
   5 seconds after SIGTERM.  `cancel()` waited until they ended by themselves.
